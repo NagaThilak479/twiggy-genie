@@ -1,0 +1,125 @@
+"""Application configuration loaded from environment variables."""
+
+from __future__ import annotations
+
+import secrets
+from functools import lru_cache
+from pathlib import Path
+from typing import Dict, List, Tuple
+
+from pydantic import field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = BACKEND_DIR.parent
+DEFAULT_DATASET_DIR = PROJECT_ROOT / "dataset" / "twiggy_genie_v1"
+
+# Representative city-center coordinates used when a user profile has no lat/lng
+CITY_DEFAULT_COORDS: Dict[str, Tuple[float, float]] = {
+    "Bengaluru": (12.9716, 77.5946),
+    "Mumbai": (19.0760, 72.8777),
+    "Delhi": (28.6139, 77.2090),
+    "Hyderabad": (17.3850, 78.4867),
+    "Chennai": (13.0827, 80.2707),
+    "Pune": (18.5204, 73.8567),
+}
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=(str(PROJECT_ROOT / ".env"), str(BACKEND_DIR / ".env")),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    app_name: str = "Twiggy Genie"
+    app_version: str = "1.0.0"
+    environment: str = "development"
+
+    # Database: PostgreSQL in production, SQLite fallback for local dev/tests
+    database_url: str = f"sqlite:///{(BACKEND_DIR / 'twiggy_genie.db').as_posix()}"
+
+    # JWT
+    jwt_secret_key: str = secrets.token_urlsafe(32)
+    jwt_algorithm: str = "HS256"
+    jwt_expire_minutes: int = 1440
+
+    # Confirmation & guardrails
+    confirmation_ttl_seconds: int = 600
+    high_value_order_threshold: float = 2000.0
+    delivery_fee_flat: float = 35.0
+    delivery_free_above: float = 500.0
+    tax_rate: float = 0.05  # 5% GST
+
+    # Order lifecycle simulator
+    order_simulator_step_seconds: int = 20
+
+    # Security / request limits
+    max_request_body_bytes: int = 1_048_576  # 1 MB
+
+    # CORS
+    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000"
+
+    # Dataset
+    dataset_dir: str = str(DEFAULT_DATASET_DIR)
+    auto_seed: bool = True
+
+    # LLM provider abstraction (never hardcode API keys)
+    llm_provider: str = "auto"  # auto | openai | anthropic | gemini | local
+    llm_model: str = ""
+    openai_api_key: str = ""
+    anthropic_api_key: str = ""
+    gemini_api_key: str = ""
+
+    @field_validator("database_url", mode="before")
+    @classmethod
+    def normalize_db_url(cls, v: str) -> str:
+        # Render / Heroku often provide postgres:// URLs
+        if isinstance(v, str) and v.startswith("postgres://"):
+            return v.replace("postgres://", "postgresql+psycopg://", 1)
+        if isinstance(v, str) and v.startswith("postgresql://"):
+            return v.replace("postgresql://", "postgresql+psycopg://", 1)
+        return v
+
+    @property
+    def cors_origin_list(self) -> List[str]:
+        origins = [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+        return origins or ["*"]
+
+    @property
+    def dataset_path(self) -> Path:
+        p = Path(self.dataset_dir)
+        if not p.is_absolute():
+            return (BACKEND_DIR / p).resolve()
+        return p
+
+    def active_llm_provider(self) -> str:
+        choice = (self.llm_provider or "auto").lower().strip()
+        if choice == "auto":
+            if self.openai_api_key:
+                return "openai"
+            if self.anthropic_api_key:
+                return "anthropic"
+            if self.gemini_api_key:
+                return "gemini"
+            return "local"
+        if choice == "openai" and self.openai_api_key:
+            return "openai"
+        if choice == "anthropic" and self.anthropic_api_key:
+            return "anthropic"
+        if choice == "gemini" and self.gemini_api_key:
+            return "gemini"
+        return "local"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    import logging
+    import os
+
+    s = Settings()
+    if not os.getenv("JWT_SECRET_KEY") and s.environment.lower() == "production":
+        logging.getLogger(__name__).warning(
+            "JWT_SECRET_KEY is not set in production! Tokens will invalidate across restarts/workers."
+        )
+    return s

@@ -1,0 +1,36 @@
+services:
+  - type: web
+    name: twiggy-genie-backend
+    runtime: python
+    # Run from repository root so dataset/twiggy_genie_v1 is always in build context
+    buildCommand: pip install -r backend/requirements.txt
+    startCommand: python backend/scripts/seed_db.py && uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: ENVIRONMENT
+        value: production
+      - key: AUTO_SEED
+        value: "true"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: twiggy-genie-db
+          property: connectionString
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      # Set this to your deployed Vercel frontend URL (comma-separated if multiple)
+      - key: CORS_ORIGINS
+        value: "https://your-twiggy-genie-frontend.vercel.app"
+      - key: LLM_PROVIDER
+        value: auto
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+
+databases:
+  - name: twiggy-genie-db
+    plan: free

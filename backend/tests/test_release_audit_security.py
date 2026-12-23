@@ -156,3 +156,67 @@ def test_preview_override_budget_works_but_high_value_still_blocked(client, make
     cid_hv = prev_hv.json()["confirmation_id"]
     assert client.post("/api/orders", headers=h, json={"confirmation_id": cid_hv, "confirm_high_value": False}).status_code == 400
     assert client.post("/api/orders", headers=h, json={"confirmation_id": cid_hv, "confirm_high_value": True}).status_code == 201
+
+
+def test_production_requires_postgres_url_and_strong_jwt_secret(monkeypatch):
+    import pytest
+    from app.config import get_settings
+
+    monkeypatch.setenv("ENVIRONMENT", "production")
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("JWT_SECRET_KEY", raising=False)
+    get_settings.cache_clear()
+    with pytest.raises(ValueError, match="DATABASE_URL"):
+        get_settings()
+
+    monkeypatch.setenv("DATABASE_URL", "sqlite:///./ephemeral.db")
+    monkeypatch.setenv("JWT_SECRET_KEY", "a" * 40)
+    get_settings.cache_clear()
+    with pytest.raises(ValueError, match="SQLite"):
+        get_settings()
+
+    monkeypatch.setenv("DATABASE_URL", "postgresql://user:pass@ep-test-pooler.neon.tech/neondb?sslmode=require")
+    monkeypatch.delenv("JWT_SECRET_KEY", raising=False)
+    get_settings.cache_clear()
+    with pytest.raises(ValueError, match="JWT_SECRET_KEY"):
+        get_settings()
+
+    monkeypatch.setenv("JWT_SECRET_KEY", "too-short")
+    get_settings.cache_clear()
+    with pytest.raises(ValueError, match="32 characters"):
+        get_settings()
+
+    monkeypatch.setenv("JWT_SECRET_KEY", "x" * 48)
+    get_settings.cache_clear()
+    s = get_settings()
+    assert s.database_url.startswith("postgresql+psycopg://")
+    get_settings.cache_clear()
+
+
+def test_postgres_engine_disables_prepared_statements_for_neon_pooler():
+    from app.database import _make_engine
+
+    pg_eng = _make_engine("postgresql+psycopg://user:pass@ep-test-pooler.neon.tech/neondb?sslmode=require")
+    try:
+        assert pg_eng.pool.size() == 3
+        assert pg_eng.pool._max_overflow == 5
+        assert pg_eng.pool._pre_ping is True
+    finally:
+        pg_eng.dispose()
+
+
+def test_seed_database_is_idempotent():
+    from app.database import SessionLocal
+    from app.services.seed import seed_database
+
+    with SessionLocal() as db:
+        res1 = seed_database(db)
+        res2 = seed_database(db)
+    assert res1["restaurants"] == 120
+    assert res1["dishes"] == 3000
+    assert res1["inserted_restaurants"] == 0
+    assert res1["inserted_dishes"] == 0
+    assert res2["restaurants"] == 120
+    assert res2["dishes"] == 3000
+    assert res2["inserted_restaurants"] == 0
+    assert res2["inserted_dishes"] == 0

@@ -7,7 +7,7 @@ import logging
 from pathlib import Path
 from typing import Dict
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -31,6 +31,11 @@ def seed_database(db: Session, dataset_dir: Path | None = None, force: bool = Fa
         raise FileNotFoundError(
             f"Dataset files not found in {base}. Expected restaurants.json and dishes.json."
         )
+
+    bind = db.get_bind()
+    if bind is not None and bind.dialect.name == "postgresql":
+        # Serialize concurrent seed attempts across replicas/workers on PostgreSQL
+        db.execute(text("SELECT pg_advisory_xact_lock(728194021)"))
 
     existing_rests = db.scalar(select(func.count(Restaurant.id))) or 0
     existing_dishes = db.scalar(select(func.count(Dish.id))) or 0

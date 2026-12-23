@@ -1,0 +1,44 @@
+# Git
+.git
+.gitignore
+
+# Secrets & environment files
+.env
+.env.*
+*.env
+
+# Local databases (never bake SQLite into image)
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# Frontend (deployed separately on Vercel)
+frontend/node_modules
+frontend/dist
+frontend/.vite
+frontend/tsconfig.tsbuildinfo
+
+# Python caches & tests
+**/__pycache__
+**/*.py[cod]
+**/*.so
+.venv
+venv
+**/.pytest_cache
+.coverage
+backend/tests
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db
+.vscode
+.idea
+
+# Local eval reports & non-runtime docs
+evals
+hf-space
+*.md
+!dataset/**/*.md

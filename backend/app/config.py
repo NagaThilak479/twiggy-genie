@@ -114,12 +114,31 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
-    import logging
     import os
 
     s = Settings()
-    if not os.getenv("JWT_SECRET_KEY") and s.environment.lower() == "production":
-        logging.getLogger(__name__).warning(
-            "JWT_SECRET_KEY is not set in production! Tokens will invalidate across restarts/workers."
-        )
+    is_prod = s.environment.lower().strip() in {"production", "prod"}
+    if is_prod:
+        raw_db_url = os.getenv("DATABASE_URL", "").strip()
+        if not raw_db_url:
+            raise ValueError(
+                "DATABASE_URL must be explicitly set when ENVIRONMENT=production "
+                "(ephemeral SQLite fallback is disabled in production)."
+            )
+        if s.database_url.lower().startswith("sqlite"):
+            raise ValueError(
+                "SQLite is not allowed when ENVIRONMENT=production. "
+                "Provide a PostgreSQL DATABASE_URL (e.g., Neon PostgreSQL)."
+            )
+
+        raw_jwt = os.getenv("JWT_SECRET_KEY", "").strip()
+        if not raw_jwt:
+            raise ValueError(
+                "JWT_SECRET_KEY must be explicitly set when ENVIRONMENT=production "
+                "(random ephemeral secrets are disabled in production)."
+            )
+        if len(raw_jwt) < 32:
+            raise ValueError(
+                "JWT_SECRET_KEY must be at least 32 characters long in production."
+            )
     return s

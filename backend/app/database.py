@@ -33,11 +33,19 @@ def _make_engine(database_url: str) -> Engine:
 
         return engine
 
+    connect_args: dict = {}
+    if database_url.startswith("postgresql+psycopg"):
+        # Disable psycopg3 server-side prepared statements for Neon pooled (PgBouncer) compatibility
+        # while remaining fully compatible with direct PostgreSQL connections.
+        connect_args["prepare_threshold"] = None
+
     return create_engine(
         database_url,
+        connect_args=connect_args,
         pool_pre_ping=True,
-        pool_size=5,
-        max_overflow=10,
+        pool_size=3,
+        max_overflow=5,
+        pool_timeout=30,
         pool_recycle=1800,
         future=True,
     )

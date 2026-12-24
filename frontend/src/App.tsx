@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Activity,
   CheckCircle2,
   Clock,
   LogOut,
@@ -31,10 +32,11 @@ import { OrderPreviewCard } from './components/OrderPreviewCard';
 import { ExploreView } from './components/ExploreView';
 import { OrdersView } from './components/OrdersView';
 import { McpInspectorView } from './components/McpInspectorView';
+import { LiveTestingView } from './components/LiveTestingView';
 import { DietBadge, SpiceMeter } from './components/Badges';
 import { SimpleMarkdown } from './components/SimpleMarkdown';
 
-type Tab = 'genie' | 'explore' | 'orders' | 'mcp';
+type Tab = 'genie' | 'explore' | 'orders' | 'mcp' | 'live';
 
 const QUICK_PROMPTS = [
   'Order something spicy under ₹300 that arrives in 30 minutes',
@@ -277,6 +279,7 @@ export default function App() {
               { id: 'explore' as Tab, label: 'Explore', icon: Store },
               { id: 'orders' as Tab, label: 'Orders', icon: Package },
               { id: 'mcp' as Tab, label: 'MCP', icon: Terminal },
+              { id: 'live' as Tab, label: 'Live Testing', icon: Activity },
             ].map(({ id, label, icon: Icon }) => (
               <button
                 key={id}
@@ -514,8 +517,14 @@ export default function App() {
                 >
                   <div className="flex-1 flex items-center gap-2 rounded-2xl border border-[#DCE0E8] bg-[#FAFAFC] focus-within:bg-white focus-within:border-[#FF5A1F] focus-within:ring-2 focus-within:ring-[#FF5A1F]/15 px-4 py-2.5 transition">
                     <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" />
+                    <label htmlFor="genie-chat-input" className="sr-only">
+                      Message Genie
+                    </label>
                     <input
+                      id="genie-chat-input"
+                      name="message"
                       type="text"
+                      aria-label="Message Genie"
                       value={input}
                       onChange={(e) => setInput(e.target.value)}
                       placeholder="Order spicy veg under ₹300, swap items, confirm, or track..."
@@ -571,6 +580,7 @@ export default function App() {
 
         {tab === 'orders' && <OrdersView />}
         {tab === 'mcp' && <McpInspectorView />}
+        {tab === 'live' && <LiveTestingView />}
       </div>
 
       {profileOpen && (

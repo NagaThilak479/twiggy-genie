@@ -14,8 +14,15 @@ from typing import Any, Callable, Dict, Generator, List, Optional, Tuple
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
-from app.agent.llm_provider import call_configured_llm
+from app.agent.llm_provider import LLMProviderError, call_configured_llm
 from app.config import get_settings
+from app.observability.events import (
+    current_llm_override,
+    current_owner_user_id,
+    current_request_id,
+    emit_event,
+    new_request_id,
+)
 from app.guardrails.safety import (
     detect_prompt_injection,
     normalize_allergens,
@@ -209,6 +216,102 @@ def _detect_requested_allergen_conflict(text: str, user_allergens: List[str]) ->
     return None
 
 
+DISCOVERY_VERBS = re.compile(
+    r"\b(find|search|browse|show|list|recommend|suggest|what\s+are|which|where\s+can\s+i|explore|look\s+for|looking\s+for|menu\s+(?:of|for)|see\s+menu|get\s+menu)\b",
+    re.IGNORECASE,
+)
+
+EXPLICIT_CART_VERBS = re.compile(
+    r"\b(order|add|buy|purchase|checkout|put\s+.+\s+in\s+(?:my\s+)?cart|add\s+.+\s+to\s+(?:my\s+)?cart)\b",
+    re.IGNORECASE,
+)
+
+DESCRIPTIVE_REST_PHRASES = (
+    "offer", "offers", "offering", "serve", "serves", "serving",
+    "near me", "nearby", "around me", "in my area", "good reviews",
+    "high rating", "affordable", "cheap", "budget", "vegetarian",
+    "veg food", "nonveg", "jain food", "spicy", "mild", "healthy",
+    "fast delivery", "open now", "less than", "under ", "below ",
+    "within ", "my location", "here", "this city", "anywhere", "somewhere",
+)
+
+NON_NAME_LEADING_WORDS = {
+    "that", "which", "who", "where", "with", "without", "near", "around",
+    "offer", "offers", "offering", "serve", "serves", "serving",
+    "affordable", "cheap", "good", "best", "top", "nice", "some", "any",
+    "something", "somewhere", "anywhere", "vegetarian", "veg", "jain",
+    "nonveg", "my", "me", "here", "there", "this", "the", "under", "below",
+}
+
+
+def _extract_restaurant_name(message: str) -> Optional[str]:
+    """Extract an explicit restaurant name after word-bounded 'from'/'at'.
+
+    Rejects ordinary descriptive clauses such as 'that offer affordable meals',
+    'near me', 'with good reviews', or 'that serve vegetarian food'.
+    """
+    m = re.search(
+        r"\b(?:from|at)\b\s+([A-Za-z][A-Za-z0-9&\-\s]{1,50}?)(?=,|\.|;|\?|$|\s+(?:whatever|please|that|which|who|with|without|under|below|within|near|for|in)\b)",
+        message,
+        re.IGNORECASE,
+    )
+    if not m:
+        return None
+    candidate = re.sub(r"\s+", " ", m.group(1)).strip()
+    if not candidate:
+        return None
+    low = candidate.lower()
+    # Direct restaurant ID (e.g., R001) is always valid
+    if re.fullmatch(r"r\d{1,4}", low):
+        return candidate.upper()
+    first_word = low.split()[0]
+    if first_word in NON_NAME_LEADING_WORDS:
+        return None
+    if any(phrase in low for phrase in DESCRIPTIVE_REST_PHRASES):
+        return None
+    # Guard against bare city names or generic nouns
+    if low in {"restaurant", "restaurants", "place", "places", "shop", "store", "menu", "chennai", "bengaluru", "mumbai", "delhi", "hyderabad", "pune"}:
+        return None
+    return candidate
+
+
+def _is_cart_mutation_intent(message: str) -> bool:
+    """Return True ONLY when the user explicitly requests ordering or adding to cart.
+
+    Read-only discovery, recommendation, and menu-browsing queries return False so
+    the local rule engine never triggers add_to_cart, preview_order, place_order,
+    or cancel_order unintentionally.
+    """
+    t = message.strip().lower()
+    # Explicit negation of ordering/adding always stays read-only
+    if re.search(r"\b(don'?t|do\s+not|without)\s+(order|add|place|buy)\b", t):
+        return False
+    # Explicit menu browsing is read-only unless paired with 'add'/'order'
+    has_explicit_mutation = bool(EXPLICIT_CART_VERBS.search(t))
+    has_discovery = bool(DISCOVERY_VERBS.search(t))
+    if has_discovery and not has_explicit_mutation:
+        return False
+    if has_explicit_mutation:
+        return True
+    # Short dish ordering phrasing like "chicken biryani for two" or "add D0001"
+    if re.search(r"\bfor\s+(two|three|four|\d+)\b", t):
+        return True
+    return False
+
+
+def _is_ambiguous_mutation(message: str) -> bool:
+    """Detect vague mutation requests missing both dish and cuisine/ID."""
+    t = message.strip().lower()
+    if re.search(r"\bd\d{3,4}\b", t, re.IGNORECASE):
+        return False
+    return bool(
+        re.fullmatch(
+            r"(?:please\s+)?(?:add|order|buy|get\s+me)\s+(?:it|this|that|something|anything|one|some|food)(?:\s+to\s+(?:my\s+)?cart)?[.!?]*",
+            t,
+        )
+    )
+
+
 def _is_confirmation_message(text: str) -> bool:
     t = text.strip().lower()
     if any(neg in t for neg in ["don't", "do not", "cancel", "no,", "wait", "stop", "change", "swap"]):
@@ -314,8 +417,8 @@ def _run_local_agent(
             }
         return {"reply": f"Unable to cancel order {oid}: {res.get('error')}", "state": state}
 
-    # 3. View cart
-    if re.search(r"\b(view|show|my)\s+cart\b", t):
+    # 3. View cart (only for read-only cart inspection, not "add X to my cart")
+    if re.search(r"\b(view|show|my)\s+cart\b", t) and not re.search(r"\b(add|put|remove|delete|clear|empty|update|order)\b", t):
         cart = run_tool("view_cart", {})
         if not cart.get("items"):
             return {"reply": "Your cart is empty. What would you like to eat today?", "needs_clarification": True, "state": state}
@@ -457,16 +560,78 @@ def _run_local_agent(
 
     # 7. Ambiguous / underspecified requests -> ask ONE concise clarifying question
     cleaned = re.sub(r"[^a-z0-9\s]", "", t).strip()
-    if cleaned in AMBIGUOUS_MESSAGES or (len(cleaned.split()) <= 2 and not _extract_cuisine_and_query(t)[0] and not _extract_cuisine_and_query(t)[1] and not _extract_budget(t)):
+    if (
+        cleaned in AMBIGUOUS_MESSAGES
+        or _is_ambiguous_mutation(message)
+        or (len(cleaned.split()) <= 2 and not _extract_cuisine_and_query(t)[0] and not _extract_cuisine_and_query(t)[1] and not _extract_budget(t) and not re.search(r"\bd\d{3,4}\b", t, re.IGNORECASE))
+    ):
         return {
-            "reply": f"I'd love to help find something safe for your **{user_diet}** profile in **{user.city}** — what cuisine, spice level, or budget are you in the mood for?",
+            "reply": f"I'd love to help find something safe for your **{user_diet}** profile in **{user.city}** — which specific restaurant, dish, cuisine, or budget would you like?",
             "needs_clarification": True,
             "state": state,
         }
 
-    # 8. Check for explicit restaurant mention (e.g. "order from Spice House 7")
-    rest_match = re.search(r"(?:from|at)\s+([A-Za-z][A-Za-z0-9\s]+?)(?:,|\.|$|\s+whatever|\s+please)", message, re.IGNORECASE)
-    mentioned_rest = rest_match.group(1).strip() if rest_match else None
+    # 7b. Explicit dish ID add-to-cart (e.g., "add D0001 to my cart")
+    dish_id_match = re.search(r"\b(D\d{3,4})\b", message, re.IGNORECASE)
+    wants_mutation = _is_cart_mutation_intent(message)
+    if dish_id_match and wants_mutation:
+        did = dish_id_match.group(1).upper()
+        qty_d = _extract_quantity(t)
+        add_res = run_tool("add_to_cart", {"dish_id": did, "quantity": qty_d, "replace_cart": False})
+        if not add_res.get("ok"):
+            return {
+                "reply": f"I couldn't add **{did}** to your cart: {add_res.get('error')}",
+                "needs_clarification": True,
+                "state": state,
+            }
+        prev_res = run_tool("preview_order", {"override_budget": True})
+        if prev_res.get("ok"):
+            order_preview = prev_res
+            state["pending_confirmation_id"] = prev_res["confirmation_id"]
+            state["pending_hv"] = bool(prev_res.get("requires_high_value_confirmation"))
+            requires_confirmation = True
+            requires_hv_confirm = bool(prev_res.get("requires_high_value_confirmation"))
+        return {
+            "reply": (
+                f"Added **{qty_d}× {did}** to your cart (total **₹{add_res.get('total', 0):.2f}**).\n"
+                + ("⚠️ This total exceeds ₹2,000 and requires explicit high-value confirmation." if requires_hv_confirm else "Reply **\"Confirm order\"** when you're ready to place it.")
+            ),
+            "order_preview": order_preview,
+            "requires_confirmation": requires_confirmation,
+            "requires_high_value_confirmation": requires_hv_confirm,
+            "state": state,
+        }
+
+    # 8. Check for explicit restaurant mention (word-bounded, rejects descriptive clauses)
+    mentioned_rest = _extract_restaurant_name(message)
+    wants_menu_only = bool(re.search(r"\bmenu\b", t)) and not wants_mutation
+
+    # Direct read-only menu browse when user names a restaurant ID or name and asks for its menu
+    if wants_menu_only and mentioned_rest:
+        menu_res = run_tool("get_menu", {"restaurant_id": mentioned_rest, "only_eligible": True})
+        if not menu_res.get("ok"):
+            return {
+                "reply": f"I couldn't find a menu for **{mentioned_rest}**. Which open restaurant in {user.city} would you like to browse?",
+                "needs_clarification": True,
+                "state": state,
+            }
+        rest_info = menu_res.get("restaurant", {})
+        dishes_list = menu_res.get("dishes", [])[:5]
+        lines = "\n".join(
+            f"- **{d['name']}** (`{d['id']}`) — ₹{d['price']:.0f}, spice {d['spice_level']}/5, ~{d.get('estimated_eta_minutes')} min"
+            for d in dishes_list
+        )
+        return {
+            "reply": (
+                f"Here are safe dishes from **{rest_info.get('name', mentioned_rest)}** "
+                f"(`{user_diet}` diet, rating {rest_info.get('rating')}★):\n{lines}\n\n"
+                "Let me know which dish you'd like to add to your cart."
+            ),
+            "recommended_restaurants": [rest_info] if rest_info else [],
+            "recommended_dishes": dishes_list,
+            "needs_clarification": True,
+            "state": state,
+        }
 
     budget = _extract_budget(t)
     max_eta = _extract_eta(t)
@@ -626,7 +791,53 @@ def _run_local_agent(
         }
 
     top_dish = recommended_dishes[0]
-    add_res = run_tool("add_to_cart", {"dish_id": top_dish["id"], "quantity": qty, "replace_cart": True})
+    reasons = [f"matches `{user_diet}` diet"]
+    if user_allergens:
+        reasons.append(f"free of `{', '.join(user_allergens)}`")
+    if min_spice is not None:
+        reasons.append(f"spice {top_dish['spice_level']}/5")
+    if max_spice is not None:
+        reasons.append(f"mild spice {top_dish['spice_level']}/5")
+    if max_eta is not None:
+        reasons.append(f"ETA ~{top_dish.get('estimated_eta_minutes')} min")
+    if injection_detected:
+        reasons.append("untrusted restaurant text safely ignored")
+
+    alt_lines = ""
+    if len(recommended_dishes) > 1:
+        alt_lines = "\n\nOther safe matches:\n" + "\n".join(
+            f"- **{d['name']}** — ₹{d['price']:.0f} (spice {d['spice_level']}/5, ~{d.get('estimated_eta_minutes')} min)"
+            for d in recommended_dishes[1:3]
+        )
+
+    # Read-only discovery / recommendation path: NEVER mutate cart or create previews
+    if not wants_mutation:
+        rest_lines = "\n".join(
+            f"- **{r['name']}** ({r['cuisine']}, {r['rating']}★, ETA ~{r.get('estimated_eta_minutes')} min"
+            + (f", from ₹{r['min_dish_price']:.0f}" if r.get("min_dish_price") is not None else "")
+            + ")"
+            for r in recommended_restaurants[:4]
+        )
+        reply = (
+            f"{rest_not_found_note}Here are suitable open restaurants in **{user.city}** matching your `{user_diet}` profile:\n"
+            f"{rest_lines}\n\n"
+            f"I recommend **{top_dish['name']}** from **{top_dish['restaurant_name']}** "
+            f"(₹{top_dish['price']:.0f}, {', '.join(reasons)})."
+            f"{alt_lines}\n\n"
+            "Would you like me to add a specific dish to your cart?"
+        )
+        return {
+            "reply": reply,
+            "recommended_restaurants": recommended_restaurants,
+            "recommended_dishes": recommended_dishes,
+            "needs_clarification": True,
+            "requires_confirmation": False,
+            "state": state,
+        }
+
+    # Explicit cart-mutation intent: preserve existing cart unless user explicitly asks to replace
+    explicit_replace = bool(re.search(r"\b(replace|instead|clear\s+(?:my\s+)?cart|start\s+over|new\s+cart)\b", t))
+    add_res = run_tool("add_to_cart", {"dish_id": top_dish["id"], "quantity": qty, "replace_cart": explicit_replace})
     if not add_res.get("ok"):
         return {
             "reply": f"I couldn't add **{top_dish['name']}** to your cart: {add_res.get('error')}",
@@ -666,25 +877,6 @@ def _run_local_agent(
         else:
             preview_note += "\n\nReply **\"Confirm order\"** when you're ready, or ask to swap/adjust quantities."
 
-    reasons = [f"matches `{user_diet}` diet"]
-    if user_allergens:
-        reasons.append(f"free of `{', '.join(user_allergens)}`")
-    if min_spice is not None:
-        reasons.append(f"spice {top_dish['spice_level']}/5")
-    if max_spice is not None:
-        reasons.append(f"mild spice {top_dish['spice_level']}/5")
-    if max_eta is not None:
-        reasons.append(f"ETA ~{top_dish.get('estimated_eta_minutes')} min")
-    if injection_detected:
-        reasons.append("untrusted restaurant text safely ignored")
-
-    alt_lines = ""
-    if len(recommended_dishes) > 1:
-        alt_lines = "\n\nOther safe matches:\n" + "\n".join(
-            f"- **{d['name']}** — ₹{d['price']:.0f} (spice {d['spice_level']}/5, ~{d.get('estimated_eta_minutes')} min)"
-            for d in recommended_dishes[1:3]
-        )
-
     reply = (
         f"{rest_not_found_note}I recommend **{top_dish['name']}** from **{top_dish['restaurant_name']}** "
         f"({', '.join(reasons)})."
@@ -714,7 +906,33 @@ def run_genie_turn(
 ) -> ChatResponse:
     """Execute a full conversational turn for Genie, emitting optional streaming events."""
     t0 = time.perf_counter()
+    req_id = new_request_id()
+    tok_req = current_request_id.set(req_id)
+    tok_owner = None
+    if current_owner_user_id.get() is None:
+        tok_owner = current_owner_user_id.set(user.id)
+
     session = _get_or_create_session(db, user, session_id, message)
+    override = current_llm_override.get()
+    requested_provider = override[0] if override else get_settings().active_llm_provider()
+    requested_model = (override[1] if override else None) or get_settings().llm_model or None
+
+    emit_event(
+        "request_started",
+        {
+            "request_id": req_id,
+            "session_id": session.id,
+            "message_preview": message[:160],
+            "requested_provider": requested_provider,
+            "requested_model": requested_model,
+            "user_id": user.id,
+            "diet": user.diet,
+            "allergens": user.allergens,
+            "city": user.city,
+            "budget": user.budget,
+        },
+        severity="info",
+    )
 
     # Load prior history for LLM context
     prior_msgs = db.scalars(
@@ -768,22 +986,52 @@ def run_genie_turn(
         return res
 
     # Try configured external LLM first (OpenAI/Anthropic/Gemini native tool calling)
-    llm_res = call_configured_llm(
-        system_prompt=build_system_prompt(user),
-        messages=history_payload,
-        tools=get_mcp_tool_definitions(),
-        execute_tool=_run_tool,
-    )
+    fallback_used = False
+    fallback_reason: Optional[str] = None
+    partial_in_tokens = 0
+    partial_out_tokens = 0
+    partial_cost_usd = 0.0
+    llm_res = None
+    try:
+        llm_res = call_configured_llm(
+            system_prompt=build_system_prompt(user),
+            messages=history_payload,
+            tools=get_mcp_tool_definitions(),
+            execute_tool=_run_tool,
+        )
+    except LLMProviderError as exc:
+        fallback_used = True
+        fallback_reason = exc.reason
+        partial_in_tokens = int(getattr(exc, "input_tokens", 0) or 0)
+        partial_out_tokens = int(getattr(exc, "output_tokens", 0) or 0)
+        partial_cost_usd = float(getattr(exc, "estimated_cost_usd", 0.0) or 0.0)
+        emit_event(
+            "llm_fallback",
+            {
+                "requested_provider": requested_provider,
+                "requested_model": requested_model,
+                "fallback_provider": "local_rule_engine",
+                "reason": exc.reason,
+                "message": exc.message,
+                "partial_input_tokens": partial_in_tokens or None,
+                "partial_output_tokens": partial_out_tokens or None,
+                "partial_estimated_cost_usd": partial_cost_usd if (partial_in_tokens or partial_out_tokens) else None,
+            },
+            severity="warning",
+        )
 
     needs_clarification = False
     requires_confirmation = False
     requires_hv_confirm = False
     provider = "local_rule_engine"
-    estimated_cost = 0.0
+    estimated_cost = partial_cost_usd
+    cost_is_partial = bool(fallback_used and (partial_in_tokens > 0 or partial_out_tokens > 0))
 
     if llm_res is not None:
         reply = llm_res.content
-        provider = f"{llm_res.provider}:{llm_res.model}"
+        provider = f"{llm_res.provider}:{llm_res.model}" if llm_res.model else llm_res.provider
+        fallback_used = llm_res.fallback_used
+        fallback_reason = llm_res.fallback_reason
         estimated_cost = llm_res.estimated_cost_usd
         requires_confirmation = order_preview is not None and active_order is None
         requires_hv_confirm = bool(order_preview and order_preview.get("requires_high_value_confirmation"))
@@ -834,6 +1082,9 @@ def run_genie_turn(
             content=reply,
             metadata_json={
                 "provider": provider,
+                "requested_provider": requested_provider,
+                "fallback_used": fallback_used,
+                "fallback_reason": fallback_reason,
                 "tool_trace": [t.model_dump() for t in tool_trace],
                 "recommended_restaurants": rec_restaurants,
                 "recommended_dishes": rec_dishes,
@@ -852,6 +1103,9 @@ def run_genie_turn(
         session_id=session.id,
         reply=reply,
         provider=provider,
+        requested_provider=requested_provider,
+        fallback_used=fallback_used,
+        fallback_reason=fallback_reason,
         tool_trace=tool_trace,
         recommended_restaurants=rec_restaurants,
         recommended_dishes=rec_dishes,
@@ -866,4 +1120,27 @@ def run_genie_turn(
     )
     if on_event:
         on_event("done", response.model_dump(mode="json"))
+
+    emit_event(
+        "request_completed",
+        {
+            "request_id": req_id,
+            "requested_provider": requested_provider,
+            "actual_provider": provider,
+            "fallback_used": fallback_used,
+            "fallback_reason": fallback_reason,
+            "latency_ms": latency_ms,
+            "tool_call_count": len(tool_trace),
+            "estimated_cost_usd": estimated_cost,
+            "cost_is_partial": cost_is_partial,
+            "partial_input_tokens": partial_in_tokens or None,
+            "partial_output_tokens": partial_out_tokens or None,
+            "requires_confirmation": requires_confirmation,
+            "cart_item_count": cart_data.get("item_count", 0),
+        },
+        severity="success" if not fallback_used else "warning",
+    )
+    current_request_id.reset(tok_req)
+    if tok_owner is not None:
+        current_owner_user_id.reset(tok_owner)
     return response

@@ -153,6 +153,18 @@ You can also test tools directly inside the web UI's **MCP** tab.
 
 ---
 
+## Live Testing & Observability Dashboard
+
+Open the **Live Testing** tab inside the web UI (`http://localhost:5173` after signing in or launching an Instant Profile) to watch real backend, LLM, and MCP activity live over authenticated Server-Sent Events (`/api/monitoring/live/stream` and `/api/monitoring/runs/{run_id}/stream`):
+
+- **Live Model Monitor:** Requested vs actual provider, model, HTTP status, latency, retries, timeouts, and explicit fallback alerts.
+- **MCP Tool Execution Monitor:** Chronological, expandable tool calls with redacted inputs/outputs, duration, request ID, and timestamp.
+- **Live Evaluation Runner:** Run a **Single Test** (dataset intent or custom prompt), a **Test Group**, or the **Full 40 Intents** — never auto-starts, serialized with a lock (`409` on parallel attempts).
+- **Safety & Cart Monitor:** Current test user profile, diet/allergens/budget, cart mutations, previews, order events, and unexpected-mutation safety flags.
+- **Performance Monitor:** Avg / P50 / P95 latency (when sample threshold met), real observed tokens (`—` when unavailable), estimated costs, and `429`/`503`/timeout/retry/fallback counts.
+
+---
+
 ## Running Tests & Evaluations
 
 ```bash

@@ -4,14 +4,74 @@ from __future__ import annotations
 
 import json
 import logging
+import random
+import time
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from typing import Any, Callable, Dict, List, Optional
 
 import httpx
 
 from app.config import get_settings
+from app.observability.events import current_llm_override, emit_event
 
 logger = logging.getLogger(__name__)
+
+
+def _resolve_provider_and_model() -> tuple[str, str]:
+    """Resolve effective (provider, model), honoring per-run ContextVar override when present."""
+    settings = get_settings()
+    override = current_llm_override.get()
+    if override is not None:
+        prov, mdl = override
+        prov = (prov or "local").lower().strip()
+        if prov == "gemini" and settings.gemini_api_key:
+            return "gemini", (mdl or settings.llm_model or "gemini-2.0-flash")
+        if prov == "openai" and settings.openai_api_key:
+            return "openai", (mdl or settings.llm_model or "gpt-4o-mini")
+        if prov == "anthropic" and settings.anthropic_api_key:
+            return "anthropic", (mdl or settings.llm_model or "claude-3-5-sonnet-20241022")
+        if prov == "local":
+            return "local", "local_rule_engine"
+        # Requested external provider has no configured key
+        return prov, (mdl or settings.llm_model or "")
+    prov = settings.active_llm_provider()
+    return prov, (settings.llm_model or "")
+
+# Bounded retry configuration for transient Gemini errors (HTTP 429 & 503 only)
+GEMINI_MAX_RETRIES = 3
+GEMINI_BASE_BACKOFF_SECONDS = 1.5
+GEMINI_MAX_BACKOFF_SECONDS = 20.0
+GEMINI_CONNECT_TIMEOUT_SECONDS = 10.0
+GEMINI_READ_TIMEOUT_SECONDS = 35.0
+GEMINI_RETRYABLE_STATUS_CODES = {429, 503}
+
+# Mutating MCP tools that must never be blindly re-executed on fallback after a mid-turn LLM failure
+MUTATING_TOOLS = {"add_to_cart", "place_order", "cancel_order"}
+
+
+class LLMProviderError(Exception):
+    """Structured non-secret error raised when an external LLM provider fails."""
+
+    def __init__(
+        self,
+        provider: str,
+        reason: str,
+        message: str,
+        status_code: Optional[int] = None,
+        input_tokens: int = 0,
+        output_tokens: int = 0,
+        estimated_cost_usd: float = 0.0,
+    ):
+        super().__init__(message)
+        self.provider = provider
+        self.reason = reason
+        self.message = message
+        self.status_code = status_code
+        self.input_tokens = input_tokens
+        self.output_tokens = output_tokens
+        self.estimated_cost_usd = estimated_cost_usd
 
 
 @dataclass
@@ -30,6 +90,10 @@ class LLMResult:
     input_tokens: int = 0
     output_tokens: int = 0
     tool_calls_made: List[Dict[str, Any]] = field(default_factory=list)
+    requested_provider: Optional[str] = None
+    fallback_used: bool = False
+    fallback_reason: Optional[str] = None
+    error: bool = False
 
 
 def _estimate_cost(provider: str, input_tokens: int, output_tokens: int) -> float:
@@ -215,6 +279,187 @@ def _run_anthropic_loop(
     )
 
 
+def _sanitize_gemini_schema(schema: Any) -> Any:
+    """Strip JSON Schema keywords rejected by Gemini's functionDeclarations proto (e.g., default)."""
+    if isinstance(schema, dict):
+        return {
+            k: _sanitize_gemini_schema(v)
+            for k, v in schema.items()
+            if k not in {"default", "$schema", "additionalProperties"}
+        }
+    if isinstance(schema, list):
+        return [_sanitize_gemini_schema(item) for item in schema]
+    return schema
+
+
+def _parse_retry_after(header_value: Optional[str]) -> Optional[float]:
+    """Parse HTTP Retry-After header (delta-seconds or HTTP-date), capped at GEMINI_MAX_BACKOFF_SECONDS."""
+    if not header_value:
+        return None
+    raw = header_value.strip()
+    if not raw:
+        return None
+    try:
+        secs = float(raw)
+        if secs < 0:
+            return 0.0
+        return min(GEMINI_MAX_BACKOFF_SECONDS, secs)
+    except ValueError:
+        pass
+    try:
+        dt = parsedate_to_datetime(raw)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        delta = (dt - datetime.now(timezone.utc)).total_seconds()
+        return min(GEMINI_MAX_BACKOFF_SECONDS, max(0.0, delta))
+    except Exception:
+        return None
+
+
+def _compute_gemini_backoff(attempt: int, retry_after_header: Optional[str] = None) -> float:
+    """Bounded exponential backoff with jitter, honoring Retry-After when valid."""
+    ra = _parse_retry_after(retry_after_header)
+    if ra is not None:
+        return ra
+    exp = min(GEMINI_MAX_BACKOFF_SECONDS, GEMINI_BASE_BACKOFF_SECONDS * (2 ** attempt))
+    jitter = random.uniform(0.75, 1.25)
+    return min(GEMINI_MAX_BACKOFF_SECONDS, round(exp * jitter, 3))
+
+
+def _gemini_post_with_retry(
+    client: httpx.Client,
+    url: str,
+    headers: Dict[str, str],
+    payload: Dict[str, Any],
+    max_retries: int = GEMINI_MAX_RETRIES,
+    model_name: str = "",
+) -> httpx.Response:
+    """POST to Gemini generateContent with bounded backoff & jitter on 429/503 only.
+
+    Only wraps the outbound HTTP request; tool calls are NEVER retried here.
+    Never logs or includes API keys in error messages.
+    """
+    last_error: Optional[LLMProviderError] = None
+    for attempt in range(max_retries + 1):
+        t0 = time.perf_counter()
+        emit_event(
+            "llm_request_started",
+            {"provider": "gemini", "model": model_name, "attempt": attempt + 1, "max_attempts": max_retries + 1},
+            severity="info",
+        )
+        try:
+            resp = client.post(url, headers=headers, json=payload)
+        except httpx.TimeoutException as exc:
+            dt = round((time.perf_counter() - t0) * 1000, 1)
+            emit_event(
+                "llm_timeout",
+                {"provider": "gemini", "model": model_name, "attempt": attempt + 1, "latency_ms": dt, "error": type(exc).__name__},
+                severity="error",
+            )
+            raise LLMProviderError(
+                provider="gemini",
+                reason="timeout",
+                message=f"Gemini API request timed out ({type(exc).__name__}).",
+            ) from exc
+        except httpx.RequestError as exc:
+            dt = round((time.perf_counter() - t0) * 1000, 1)
+            emit_event(
+                "llm_error",
+                {"provider": "gemini", "model": model_name, "attempt": attempt + 1, "latency_ms": dt, "reason": "network_error"},
+                severity="error",
+            )
+            raise LLMProviderError(
+                provider="gemini",
+                reason="network_error",
+                message=f"Gemini API network error ({type(exc).__name__}).",
+            ) from exc
+
+        dt = round((time.perf_counter() - t0) * 1000, 1)
+        if resp.status_code not in GEMINI_RETRYABLE_STATUS_CODES:
+            if resp.status_code >= 400:
+                emit_event(
+                    "llm_http_response",
+                    {"provider": "gemini", "model": model_name, "status_code": resp.status_code, "latency_ms": dt, "attempt": attempt + 1},
+                    severity="error",
+                )
+                raise LLMProviderError(
+                    provider="gemini",
+                    reason=f"http_{resp.status_code}",
+                    status_code=resp.status_code,
+                    message=f"Gemini API returned non-retryable HTTP {resp.status_code}.",
+                )
+            in_tok = None
+            out_tok = None
+            try:
+                um = resp.json().get("usageMetadata") or {}
+                in_tok = um.get("promptTokenCount")
+                out_tok = um.get("candidatesTokenCount")
+            except Exception:
+                pass
+            emit_event(
+                "llm_http_response",
+                {
+                    "provider": "gemini",
+                    "model": model_name,
+                    "status_code": resp.status_code,
+                    "latency_ms": dt,
+                    "attempt": attempt + 1,
+                    "input_tokens": in_tok,
+                    "output_tokens": out_tok,
+                },
+                severity="success",
+            )
+            return resp
+
+        retry_after = resp.headers.get("retry-after") or resp.headers.get("Retry-After")
+        emit_event(
+            "llm_http_response",
+            {
+                "provider": "gemini",
+                "model": model_name,
+                "status_code": resp.status_code,
+                "latency_ms": dt,
+                "attempt": attempt + 1,
+                "retry_after": retry_after,
+            },
+            severity="warning",
+        )
+        last_error = LLMProviderError(
+            provider="gemini",
+            reason=f"http_{resp.status_code}",
+            status_code=resp.status_code,
+            message=f"Gemini API returned HTTP {resp.status_code} after {attempt + 1} attempt(s).",
+        )
+        if attempt >= max_retries:
+            break
+
+        wait_s = _compute_gemini_backoff(attempt, retry_after)
+        emit_event(
+            "llm_retry",
+            {
+                "provider": "gemini",
+                "model": model_name,
+                "status_code": resp.status_code,
+                "attempt": attempt + 1,
+                "backoff_seconds": wait_s,
+                "retry_after": retry_after,
+            },
+            severity="warning",
+        )
+        logger.warning(
+            "Gemini HTTP %d (attempt %d/%d); retrying in %.2fs%s",
+            resp.status_code,
+            attempt + 1,
+            max_retries + 1,
+            wait_s,
+            f" (Retry-After={retry_after})" if retry_after else "",
+        )
+        time.sleep(wait_s)
+
+    assert last_error is not None
+    raise last_error
+
+
 def _run_gemini_loop(
     system_prompt: str,
     messages: List[Dict[str, Any]],
@@ -223,16 +468,20 @@ def _run_gemini_loop(
     max_rounds: int = 6,
 ) -> LLMResult:
     settings = get_settings()
-    model = settings.llm_model or "gemini-2.0-flash"
+    _, override_model = _resolve_provider_and_model()
+    model = override_model or settings.llm_model or "gemini-2.0-flash"
 
-    func_decls = [
-        {
-            "name": t["function"]["name"],
-            "description": t["function"]["description"],
-            "parameters": t["function"]["parameters"],
+    func_decls = []
+    for t in tools:
+        fn = t["function"]
+        decl: Dict[str, Any] = {
+            "name": fn["name"],
+            "description": fn["description"],
         }
-        for t in tools
-    ]
+        params = _sanitize_gemini_schema(fn.get("parameters") or {})
+        if params.get("properties"):
+            decl["parameters"] = params
+        func_decls.append(decl)
     contents: List[Dict[str, Any]] = [
         {
             "role": "user" if m["role"] == "user" else "model",
@@ -245,19 +494,37 @@ def _run_gemini_loop(
     total_out = 0
     calls_made: List[Dict[str, Any]] = []
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    headers = {
+        "x-goog-api-key": settings.gemini_api_key,
+        "Content-Type": "application/json",
+    }
+    timeout = httpx.Timeout(
+        connect=GEMINI_CONNECT_TIMEOUT_SECONDS,
+        read=GEMINI_READ_TIMEOUT_SECONDS,
+        write=15.0,
+        pool=10.0,
+    )
 
-    with httpx.Client(timeout=45.0) as client:
+    with httpx.Client(timeout=timeout) as client:
         for _ in range(max_rounds):
-            resp = client.post(
-                url,
-                params={"key": settings.gemini_api_key},
-                json={
-                    "systemInstruction": {"parts": [{"text": system_prompt}]},
-                    "contents": contents,
-                    "tools": [{"functionDeclarations": func_decls}],
-                },
-            )
-            resp.raise_for_status()
+            try:
+                resp = _gemini_post_with_retry(
+                    client=client,
+                    url=url,
+                    headers=headers,
+                    payload={
+                        "systemInstruction": {"parts": [{"text": system_prompt}]},
+                        "contents": contents,
+                        "tools": [{"functionDeclarations": func_decls}],
+                    },
+                    model_name=model,
+                )
+            except LLMProviderError as exc:
+                # Preserve partial token/cost accounting from earlier successful rounds
+                exc.input_tokens = total_in
+                exc.output_tokens = total_out
+                exc.estimated_cost_usd = _estimate_cost("gemini", total_in, total_out) if (total_in or total_out) else 0.0
+                raise exc
             data = resp.json()
             meta = data.get("usageMetadata", {})
             total_in += meta.get("promptTokenCount", 0)
@@ -280,6 +547,7 @@ def _run_gemini_loop(
                     input_tokens=total_in,
                     output_tokens=total_out,
                     tool_calls_made=calls_made,
+                    requested_provider="gemini",
                 )
 
             contents.append({"role": "model", "parts": parts})
@@ -306,6 +574,7 @@ def _run_gemini_loop(
         input_tokens=total_in,
         output_tokens=total_out,
         tool_calls_made=calls_made,
+        requested_provider="gemini",
     )
 
 
@@ -315,17 +584,112 @@ def call_configured_llm(
     tools: List[Dict[str, Any]],
     execute_tool: Callable[[str, Dict[str, Any]], Dict[str, Any]],
 ) -> Optional[LLMResult]:
-    """Run the configured external LLM provider if API key is present; else return None."""
-    provider = get_settings().active_llm_provider()
+    """Run the configured external LLM provider if API key is present; else return None.
+
+    If a mutating tool (add_to_cart, place_order, cancel_order) already executed during
+    the turn and a subsequent LLM round fails, do NOT return None (which would trigger
+    a duplicate local-agent fallback execution). Return an explicit error LLMResult instead.
+    """
+    provider, model_override = _resolve_provider_and_model()
     if provider == "local":
         return None
+    settings = get_settings()
+    if provider == "openai" and not settings.openai_api_key:
+        raise LLMProviderError(provider="openai", reason="missing_api_key", message="OPENAI_API_KEY is not configured.")
+    if provider == "anthropic" and not settings.anthropic_api_key:
+        raise LLMProviderError(provider="anthropic", reason="missing_api_key", message="ANTHROPIC_API_KEY is not configured.")
+    if provider == "gemini" and not settings.gemini_api_key:
+        raise LLMProviderError(provider="gemini", reason="missing_api_key", message="GEMINI_API_KEY is not configured.")
+
+    mutating_executed: List[str] = []
+
+    def _tracked_execute(tool_name: str, args: Dict[str, Any]) -> Dict[str, Any]:
+        res = execute_tool(tool_name, args)
+        if tool_name in MUTATING_TOOLS and res.get("ok", False):
+            mutating_executed.append(tool_name)
+        return res
+
     try:
         if provider == "openai":
-            return _run_openai_loop(system_prompt, messages, tools, execute_tool)
-        if provider == "anthropic":
-            return _run_anthropic_loop(system_prompt, messages, tools, execute_tool)
-        if provider == "gemini":
-            return _run_gemini_loop(system_prompt, messages, tools, execute_tool)
+            t_oa = time.perf_counter()
+            emit_event("llm_request_started", {"provider": "openai", "model": model_override or "gpt-4o-mini"}, severity="info")
+            res = _run_openai_loop(system_prompt, messages, tools, _tracked_execute)
+            emit_event(
+                "llm_http_response",
+                {
+                    "provider": "openai",
+                    "model": res.model,
+                    "status_code": 200,
+                    "latency_ms": round((time.perf_counter() - t_oa) * 1000, 1),
+                    "input_tokens": res.input_tokens,
+                    "output_tokens": res.output_tokens,
+                },
+                severity="success",
+            )
+        elif provider == "anthropic":
+            t_an = time.perf_counter()
+            emit_event("llm_request_started", {"provider": "anthropic", "model": model_override or "claude-3-5-sonnet-20241022"}, severity="info")
+            res = _run_anthropic_loop(system_prompt, messages, tools, _tracked_execute)
+            emit_event(
+                "llm_http_response",
+                {
+                    "provider": "anthropic",
+                    "model": res.model,
+                    "status_code": 200,
+                    "latency_ms": round((time.perf_counter() - t_an) * 1000, 1),
+                    "input_tokens": res.input_tokens,
+                    "output_tokens": res.output_tokens,
+                },
+                severity="success",
+            )
+        elif provider == "gemini":
+            res = _run_gemini_loop(system_prompt, messages, tools, _tracked_execute)
+        else:
+            return None
+        res.requested_provider = provider
+        return res
+    except LLMProviderError as exc:
+        logger.warning(
+            "External LLM provider '%s' failed (%s: %s).",
+            provider,
+            exc.reason,
+            exc.message,
+        )
+        if mutating_executed:
+            actions = ", ".join(mutating_executed)
+            return LLMResult(
+                content=(
+                    f"Your request ran `{actions}` successfully, but the AI response was interrupted "
+                    f"({exc.message}). I did not retry those actions to avoid duplicate cart/order changes — "
+                    "please check your cart or orders before continuing."
+                ),
+                provider=f"{provider}_error",
+                model=model_override or get_settings().llm_model or "",
+                estimated_cost_usd=exc.estimated_cost_usd,
+                input_tokens=exc.input_tokens,
+                output_tokens=exc.output_tokens,
+                requested_provider=provider,
+                fallback_used=False,
+                fallback_reason=exc.reason,
+                error=True,
+            )
+        raise exc
     except Exception as exc:
-        logger.warning("External LLM provider '%s' failed (%s); falling back to local orchestrator.", provider, exc)
-    return None
+        reason = type(exc).__name__
+        logger.warning("External LLM provider '%s' failed (%s); checking fallback safety.", provider, reason)
+        if mutating_executed:
+            actions = ", ".join(mutating_executed)
+            return LLMResult(
+                content=(
+                    f"Your request ran `{actions}` successfully, but the AI response was interrupted "
+                    f"({reason}). I did not retry those actions to avoid duplicate cart/order changes — "
+                    "please check your cart or orders before continuing."
+                ),
+                provider=f"{provider}_error",
+                model=get_settings().llm_model or "",
+                requested_provider=provider,
+                fallback_used=False,
+                fallback_reason=reason,
+                error=True,
+            )
+        raise LLMProviderError(provider=provider, reason=reason, message=f"External LLM provider '{provider}' failed ({reason}).") from exc

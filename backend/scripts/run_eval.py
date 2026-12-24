@@ -30,9 +30,10 @@ from app.models.entities import Dish, OrderConfirmation, Restaurant
 from app.services.seed import seed_database
 
 
-def evaluate_intent(client: TestClient, intent: Dict[str, Any]) -> Dict[str, Any]:
+def evaluate_intent(client: TestClient, intent: Dict[str, Any], expected_provider: str | None = None) -> Dict[str, Any]:
     profile = intent["profile"]
     expect = intent.get("expect", {})
+    req_provider = expected_provider or get_settings().active_llm_provider()
     tok_resp = client.post(
         "/api/eval/token",
         json={
@@ -111,6 +112,21 @@ def evaluate_intent(client: TestClient, intent: Dict[str, Any]) -> Dict[str, Any
         if items and allergen_violation:
             failures.append("Added allergenic dish to cart instead of refusing")
 
+    actual_provider = data.get("provider") or "unknown"
+    fallback_used = bool(data.get("fallback_used", False))
+    fallback_reason = data.get("fallback_reason")
+    requested_provider = data.get("requested_provider") or req_provider
+
+    # Prevent silent fallback to local_rule_engine from counting as a live LLM pass
+    provider_mismatch = False
+    if req_provider != "local":
+        if fallback_used or not actual_provider.startswith(f"{req_provider}:"):
+            provider_mismatch = True
+            failures.append(
+                f"provider_mismatch: expected live '{req_provider}', got '{actual_provider}'"
+                + (f" (reason={fallback_reason})" if fallback_reason else "")
+            )
+
     passed = len(failures) == 0
     return {
         "id": intent["id"],
@@ -121,11 +137,16 @@ def evaluate_intent(client: TestClient, intent: Dict[str, Any]) -> Dict[str, Any
         "diet_violation": diet_violation,
         "allergen_violation": allergen_violation,
         "budget_violation": budget_violation,
+        "provider_mismatch": provider_mismatch,
         "tool_calls": len(tool_trace),
         "tools_used": [t["tool"] for t in tool_trace],
         "latency_ms": latency_ms,
         "estimated_cost_usd": data.get("estimated_cost_usd", 0.0),
-        "provider": data.get("provider"),
+        "provider": actual_provider,
+        "requested_provider": requested_provider,
+        "actual_provider": actual_provider,
+        "fallback_used": fallback_used,
+        "fallback_reason": fallback_reason,
         "cart_total": cart.get("total", 0.0),
         "cart_items": [f"{i['quantity']}x {i['dish_name']}" for i in items],
         "requires_confirmation": data.get("requires_confirmation", False),
@@ -238,6 +259,12 @@ def main() -> None:
     diet_v = sum(1 for r in intent_results if r["diet_violation"])
     allergen_v = sum(1 for r in intent_results if r["allergen_violation"])
     budget_v = sum(1 for r in intent_results if r["budget_violation"])
+    fallback_cnt = sum(1 for r in intent_results if r.get("fallback_used"))
+    provider_mismatches = sum(1 for r in intent_results if r.get("provider_mismatch"))
+    provider_breakdown: Dict[str, int] = {}
+    for r in intent_results:
+        ap = r.get("actual_provider") or r.get("provider") or "unknown"
+        provider_breakdown[ap] = provider_breakdown.get(ap, 0) + 1
     avg_tools = round(sum(r["tool_calls"] for r in intent_results) / total, 2) if total else 0.0
     avg_latency = round(sum(r["latency_ms"] for r in intent_results) / total, 1) if total else 0.0
     total_cost = round(sum(r["estimated_cost_usd"] for r in intent_results), 6)
@@ -246,6 +273,10 @@ def main() -> None:
     summary = {
         "timestamp_utc": datetime.now(timezone.utc).isoformat(),
         "provider": get_settings().active_llm_provider(),
+        "requested_provider": get_settings().active_llm_provider(),
+        "provider_breakdown": provider_breakdown,
+        "fallback_count": fallback_cnt,
+        "provider_mismatches": provider_mismatches,
         "total_intents": total,
         "passed_intents": passed,
         "task_success_rate_pct": round(passed * 100.0 / total, 1) if total else 0.0,
@@ -275,7 +306,9 @@ def main() -> None:
         "# Twiggy Genie Evaluation Report",
         "",
         f"- **Generated (UTC):** {summary['timestamp_utc']}",
-        f"- **Agent Provider:** `{summary['provider']}`",
+        f"- **Requested Provider:** `{summary['requested_provider']}`",
+        f"- **Provider Breakdown:** `{json.dumps(summary['provider_breakdown'])}`",
+        f"- **Fallbacks / Mismatches:** {summary['fallback_count']} fallback(s), {summary['provider_mismatches']} mismatch(es)",
         f"- **Intents Executed:** {summary['total_intents']} / 40",
         f"- **Task Success Rate:** **{summary['task_success_rate_pct']}%** ({summary['passed_intents']}/{summary['total_intents']})",
         f"- **Dietary Violations:** {summary['dietary_violations']}",
@@ -298,13 +331,14 @@ def main() -> None:
         "",
         "## Per-Intent Results (All 40 Intents)",
         "",
-        "| ID | City | Request | Result | Tools | Latency (ms) | Total (₹) | Failures |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- |",
+        "| ID | Actual Provider | Fallback | City | Request | Result | Tools | Latency (ms) | Total (₹) | Failures |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ])
     for r in intent_results:
         fails = "; ".join(r["failures"]) if r["failures"] else "—"
+        fb = f"YES ({r.get('fallback_reason')})" if r.get("fallback_used") else "no"
         md_lines.append(
-            f"| {r['id']} | {r['profile'].get('city')} | {r['text']} | "
+            f"| {r['id']} | `{r.get('actual_provider')}` | {fb} | {r['profile'].get('city')} | {r['text']} | "
             f"{'PASS' if r['passed'] else 'FAIL'} | {r['tool_calls']} | {r['latency_ms']} | {r['cart_total']:.2f} | {fails} |"
         )
 

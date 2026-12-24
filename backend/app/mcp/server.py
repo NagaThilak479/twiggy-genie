@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import contextvars
 import json
+import time
 from typing import Any, Callable, Dict, List, Optional
 
 from mcp.server.mcpserver import MCPServer
@@ -26,6 +27,7 @@ from app.auth.security import resolve_user_from_token
 from app.database import SessionLocal
 from app.guardrails.safety import sanitize_untrusted_text
 from app.models.entities import User
+from app.observability.events import current_owner_user_id, emit_event
 from app.services import commerce
 from app.services.commerce import CommerceError
 
@@ -58,10 +60,24 @@ mcp_server = MCPServer(
 )
 
 
-def _with_authenticated_user(fn: Callable[[Any, User], Dict[str, Any]]) -> Dict[str, Any]:
+def _with_authenticated_user(
+    fn: Callable[[Any, User], Dict[str, Any]],
+    tool_name: str = "",
+    tool_args: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
     user_id = _current_mcp_user_id.get()
     if not user_id:
         return {"ok": False, "error": "Unauthorized: missing authenticated user context.", "code": "unauthorized"}
+
+    obs_owner = current_owner_user_id.get() or user_id
+    t0 = time.perf_counter()
+    if tool_name:
+        emit_event(
+            "mcp_tool_started",
+            {"tool": tool_name, "arguments": tool_args or {}},
+            severity="info",
+            owner_user_id=obs_owner,
+        )
 
     with SessionLocal() as db:
         user = db.get(User, user_id)
@@ -69,21 +85,65 @@ def _with_authenticated_user(fn: Callable[[Any, User], Dict[str, Any]]) -> Dict[
             return {"ok": False, "error": "Unauthorized: user not found.", "code": "unauthorized"}
         try:
             result = fn(db, user)
+            if tool_name:
+                emit_event(
+                    "mcp_tool_completed",
+                    {
+                        "tool": tool_name,
+                        "arguments": tool_args or {},
+                        "ok": bool(result.get("ok", True)),
+                        "duration_ms": round((time.perf_counter() - t0) * 1000, 1),
+                        "summary": summarize_tool_result(tool_name, result),
+                        "result": result,
+                    },
+                    severity="success" if result.get("ok", True) else "warning",
+                    owner_user_id=obs_owner,
+                )
             return result
         except CommerceError as exc:
-            return {
+            err_res = {
                 "ok": False,
                 "error": exc.message,
                 "code": exc.code,
                 "status_code": exc.status_code,
                 "details": exc.details,
             }
+            if tool_name:
+                emit_event(
+                    "mcp_tool_completed",
+                    {
+                        "tool": tool_name,
+                        "arguments": tool_args or {},
+                        "ok": False,
+                        "duration_ms": round((time.perf_counter() - t0) * 1000, 1),
+                        "summary": summarize_tool_result(tool_name, err_res),
+                        "result": err_res,
+                    },
+                    severity="warning",
+                    owner_user_id=obs_owner,
+                )
+            return err_res
         except Exception as exc:
-            return {
+            err_res = {
                 "ok": False,
                 "error": f"Unexpected server error: {str(exc)}",
                 "code": "internal_error",
             }
+            if tool_name:
+                emit_event(
+                    "mcp_tool_completed",
+                    {
+                        "tool": tool_name,
+                        "arguments": tool_args or {},
+                        "ok": False,
+                        "duration_ms": round((time.perf_counter() - t0) * 1000, 1),
+                        "summary": summarize_tool_result(tool_name, err_res),
+                        "result": err_res,
+                    },
+                    severity="error",
+                    owner_user_id=obs_owner,
+                )
+            return err_res
 
 
 def _sanitize_restaurant_dict(r: Dict[str, Any]) -> Dict[str, Any]:
@@ -140,7 +200,11 @@ def search_restaurants(
         data["ok"] = True
         return data
 
-    return _with_authenticated_user(_run)
+    return _with_authenticated_user(
+        _run,
+        tool_name="search_restaurants",
+        tool_args={"query": query, "cuisine": cuisine, "city": city, "veg_only": veg_only, "jain_only": jain_only, "max_price": max_price, "min_rating": min_rating, "max_eta_minutes": max_eta_minutes, "min_spice": min_spice, "max_spice": max_spice, "open_only": open_only, "limit": limit},
+    )
 
 
 @mcp_server.tool(
@@ -174,13 +238,18 @@ def get_menu(
         data["ok"] = True
         return data
 
-    return _with_authenticated_user(_run)
+    return _with_authenticated_user(
+        _run,
+        tool_name="get_menu",
+        tool_args={"restaurant_id": restaurant_id, "only_eligible": only_eligible, "query": query, "max_price": max_price, "min_spice": min_spice, "max_spice": max_spice},
+    )
 
 
 @mcp_server.tool(
     name="add_to_cart",
     description=(
         "Add a dish (e.g., dish_id='D0001') to the authenticated user's cart. "
+        "Default replace_cart=false preserves existing items; set replace_cart=true only when explicitly asked to replace the cart (clears same or different restaurant items). "
         "Enforces restaurant open status, dietary restrictions (veg/jain/eggetarian), and allergen guardrails."
     ),
 )
@@ -201,7 +270,11 @@ def add_to_cart(
         data["ok"] = True
         return data
 
-    return _with_authenticated_user(_run)
+    return _with_authenticated_user(
+        _run,
+        tool_name="add_to_cart",
+        tool_args={"dish_id": dish_id, "quantity": quantity, "replace_cart": replace_cart},
+    )
 
 
 @mcp_server.tool(
@@ -215,7 +288,7 @@ def view_cart() -> Dict[str, Any]:
         data["ok"] = True
         return data
 
-    return _with_authenticated_user(_run)
+    return _with_authenticated_user(_run, tool_name="view_cart", tool_args={})
 
 
 @mcp_server.tool(
@@ -242,7 +315,11 @@ def preview_order(
         data["ok"] = True
         return data
 
-    return _with_authenticated_user(_run)
+    return _with_authenticated_user(
+        _run,
+        tool_name="preview_order",
+        tool_args={"delivery_address": delivery_address, "max_total": max_total, "override_budget": override_budget},
+    )
 
 
 @mcp_server.tool(
@@ -269,7 +346,11 @@ def place_order(
         data["ok"] = True
         return data
 
-    return _with_authenticated_user(_run)
+    return _with_authenticated_user(
+        _run,
+        tool_name="place_order",
+        tool_args={"confirmation_id": confirmation_id, "confirm_high_value": confirm_high_value, "notes": notes},
+    )
 
 
 @mcp_server.tool(
@@ -283,7 +364,7 @@ def track_order(order_id: str) -> Dict[str, Any]:
         data["ok"] = True
         return data
 
-    return _with_authenticated_user(_run)
+    return _with_authenticated_user(_run, tool_name="track_order", tool_args={"order_id": order_id})
 
 
 @mcp_server.tool(
@@ -297,7 +378,7 @@ def cancel_order(order_id: str, reason: Optional[str] = None) -> Dict[str, Any]:
         data["ok"] = True
         return data
 
-    return _with_authenticated_user(_run)
+    return _with_authenticated_user(_run, tool_name="cancel_order", tool_args={"order_id": order_id, "reason": reason})
 
 
 # Direct dispatch table so Genie invokes the exact same 8 MCP tool functions
@@ -381,7 +462,7 @@ def get_mcp_tool_definitions() -> List[Dict[str, Any]]:
             "type": "function",
             "function": {
                 "name": "add_to_cart",
-                "description": "Add a dish to the user's cart. Enforces open restaurant, diet, and allergen guardrails.",
+                "description": "Add a dish to the user's cart. Default replace_cart=false preserves existing items; set replace_cart=true only when explicitly asked to replace the cart. Enforces open restaurant, diet, and allergen guardrails.",
                 "parameters": {
                     "type": "object",
                     "properties": {

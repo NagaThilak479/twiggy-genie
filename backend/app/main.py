@@ -16,6 +16,7 @@ from app.models.entities import Dish, Restaurant
 from app.routers import agent as agent_router
 from app.routers import auth as auth_router
 from app.routers import commerce as commerce_router
+from app.routers import monitoring as monitoring_router
 from app.services.seed import seed_database
 
 logging.basicConfig(level=logging.INFO)
@@ -113,6 +114,7 @@ def create_app() -> FastAPI:
     app.include_router(auth_router.router)
     app.include_router(commerce_router.router)
     app.include_router(agent_router.router)
+    app.include_router(monitoring_router.router)
 
     # Expose authenticated MCP Streamable HTTP server directly at /mcp (and /mcp/)
     # Using routes avoids Starlette's 307 redirect on POST /mcp -> /mcp/

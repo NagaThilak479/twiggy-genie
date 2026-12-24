@@ -260,3 +260,39 @@ class ChatMessage(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
 
     session: Mapped["ChatSession"] = relationship(back_populates="messages")
+
+
+class MonitoringRun(Base):
+    """Persisted live evaluation / testing run isolated by owner user ID."""
+
+    __tablename__ = "monitoring_runs"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=lambda: new_id("run_"))
+    owner_user_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    mode: Mapped[str] = mapped_column(String(32), nullable=False)  # single | group | full
+    group_name: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    requested_provider: Mapped[str] = mapped_column(String(32), nullable=False)
+    requested_model: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="RUNNING", index=True)
+    total_tests: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    completed_tests: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    summary_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
+
+
+class MonitoringEvent(Base):
+    """Persisted redacted monitoring event for reconnect recovery and run history."""
+
+    __tablename__ = "monitoring_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    run_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)  # "live" or run_...
+    owner_user_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    request_id: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    event_type: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    severity: Mapped[str] = mapped_column(String(16), nullable=False, default="info")
+    payload_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)

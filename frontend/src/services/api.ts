@@ -183,7 +183,182 @@ export const api = {
       return { status: res.status, data: { raw: text } };
     }
   },
+
+  monitoringConfig: () =>
+    request<{
+      active_provider: string;
+      default_model: string;
+      providers: Array<{ id: string; label: string; configured: boolean; default_model: string }>;
+      groups: Array<{ id: string; label: string; count: number; intent_ids: number[] }>;
+      intents: Array<{
+        id: number;
+        text: string;
+        city: string;
+        diet: string;
+        allergens: string[];
+        budget?: number | null;
+        expect: Record<string, unknown>;
+      }>;
+    }>('/api/monitoring/config'),
+
+  monitoringRuns: () => request<MonitoringRun[]>('/api/monitoring/runs'),
+
+  monitoringRun: (runId: string) => request<MonitoringRun>(`/api/monitoring/runs/${encodeURIComponent(runId)}`),
+
+  startMonitoringRun: (payload: {
+    mode: 'single' | 'group' | 'full';
+    provider: string;
+    model?: string;
+    intent_id?: number;
+    group_name?: string;
+    custom_prompt?: string;
+  }) =>
+    request<MonitoringRun>('/api/monitoring/runs/start', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  cancelMonitoringRun: (runId: string) =>
+    request<{ run_id: string; cancel_requested: boolean }>(
+      `/api/monitoring/runs/${encodeURIComponent(runId)}/cancel`,
+      { method: 'POST' }
+    ),
 };
+
+export interface MonitoringEvent {
+  id: number;
+  run_id: string;
+  request_id: string;
+  owner_user_id: string;
+  event_type: string;
+  severity: 'info' | 'success' | 'warning' | 'error';
+  timestamp: string;
+  payload: Record<string, unknown>;
+}
+
+export interface MonitoringMetrics {
+  completed: number;
+  passed: number;
+  failed: number;
+  blocked: number;
+  fallback_count: number;
+  fallback_rate_pct?: number | null;
+  provider_mismatch_count: number;
+  safety_violations: number;
+  avg_latency_ms?: number | null;
+  p50_latency_ms?: number | null;
+  p95_latency_ms?: number | null;
+  input_tokens?: number | null;
+  output_tokens?: number | null;
+  estimated_cost_usd: number;
+  cost_is_estimate?: boolean;
+  http_429_count: number;
+  http_503_count: number;
+  timeout_count: number;
+  retry_count: number;
+}
+
+export interface MonitoringRun {
+  id: string;
+  mode: 'single' | 'group' | 'full';
+  group_name?: string | null;
+  requested_provider: string;
+  requested_model?: string | null;
+  status: string;
+  total_tests: number;
+  completed_tests: number;
+  summary: {
+    results?: Array<Record<string, unknown>>;
+    metrics?: MonitoringMetrics;
+    error?: string;
+  };
+  created_at: string;
+  updated_at: string;
+}
+
+export function subscribeMonitoringSSE(
+  path: string,
+  afterId: number,
+  onEvent: (ev: MonitoringEvent) => void,
+  onStateChange: (state: 'connected' | 'reconnecting' | 'closed') => void
+): () => void {
+  let cancelled = false;
+  let lastId = afterId;
+  let controller: AbortController | null = null;
+  let retryTimer: number | null = null;
+
+  const connect = async () => {
+    if (cancelled) return;
+    controller = new AbortController();
+    const token = getStoredToken();
+    const sep = path.includes('?') ? '&' : '?';
+    try {
+      const res = await fetch(`${API_BASE}${path}${sep}after_id=${lastId}`, {
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(lastId > 0 ? { 'Last-Event-ID': String(lastId) } : {}),
+        },
+        signal: controller.signal,
+      });
+      if (!res.ok || !res.body) {
+        if (!cancelled) {
+          onStateChange('reconnecting');
+          retryTimer = window.setTimeout(connect, 2500);
+        }
+        return;
+      }
+      onStateChange('connected');
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+
+      while (!cancelled) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const blocks = buffer.split('\n\n');
+        buffer = blocks.pop() || '';
+
+        for (const block of blocks) {
+          if (!block.trim() || block.trim().startsWith(':')) continue;
+          let dataStr = '';
+          for (const line of block.split('\n')) {
+            if (line.startsWith('data:')) dataStr += line.slice(5).trim();
+          }
+          if (!dataStr) continue;
+          try {
+            const parsed = JSON.parse(dataStr) as MonitoringEvent;
+            if (parsed.id > lastId) {
+              lastId = parsed.id;
+              onEvent(parsed);
+            }
+          } catch {
+            // ignore malformed event
+          }
+        }
+      }
+      if (!cancelled) {
+        onStateChange('reconnecting');
+        retryTimer = window.setTimeout(connect, 2000);
+      }
+    } catch {
+      if (!cancelled) {
+        onStateChange('reconnecting');
+        retryTimer = window.setTimeout(connect, 2500);
+      }
+    }
+  };
+
+  connect();
+
+  return () => {
+    cancelled = true;
+    if (retryTimer !== null) window.clearTimeout(retryTimer);
+    controller?.abort();
+    onStateChange('closed');
+  };
+}
 
 export interface StreamCallbacks {
   onToolCall?: (tool: string, args: Record<string, unknown>) => void;

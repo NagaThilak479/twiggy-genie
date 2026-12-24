@@ -36,6 +36,7 @@ from app.models.entities import (
     Restaurant,
     User,
 )
+from app.observability.events import current_owner_user_id, emit_event
 from app.schemas.commerce import (
     CancelOrderOut,
     CartItemOut,
@@ -493,7 +494,14 @@ def add_to_cart(
         raise CommerceError(f"Dish '{dish_id}' not found.", status_code=404, code="dish_not_found")
 
     rest = dish.restaurant
+    owner_id = current_owner_user_id.get() or user.id
     if not rest.is_open:
+        emit_event(
+            "cart_mutation",
+            {"action": "add", "dish_id": dish.id, "quantity": quantity, "ok": False, "code": "restaurant_closed", "restaurant_id": rest.id},
+            severity="warning",
+            owner_user_id=owner_id,
+        )
         raise CommerceError(
             f"Cannot add '{dish.name}': restaurant '{rest.name}' ({rest.id}) is currently closed.",
             status_code=400,
@@ -503,6 +511,12 @@ def add_to_cart(
     # Backend-enforced diet & allergen safety guardrails
     diet_ok, diet_reason = check_diet_compatibility(user.diet, dish.veg_type, dish.jain_friendly)
     if not diet_ok:
+        emit_event(
+            "cart_mutation",
+            {"action": "add", "dish_id": dish.id, "quantity": quantity, "ok": False, "code": "diet_violation", "reason": diet_reason},
+            severity="warning",
+            owner_user_id=owner_id,
+        )
         raise CommerceError(
             f"Blocked by dietary safety guardrail: '{dish.name}' cannot be added. {diet_reason}",
             status_code=400,
@@ -512,6 +526,12 @@ def add_to_cart(
 
     allergen_ok, allergen_reason = check_allergen_safety(user.allergens, dish.allergens, dish_name=dish.name)
     if not allergen_ok:
+        emit_event(
+            "cart_mutation",
+            {"action": "add", "dish_id": dish.id, "quantity": quantity, "ok": False, "code": "allergen_violation", "reason": allergen_reason},
+            severity="warning",
+            owner_user_id=owner_id,
+        )
         raise CommerceError(
             f"Blocked by allergen safety guardrail: '{dish.name}' cannot be added. {allergen_reason}",
             status_code=400,
@@ -522,14 +542,18 @@ def add_to_cart(
     existing_items = db.scalars(
         select(CartItem).where(CartItem.user_id == user.id)
     ).all()
+    prev_item_count = sum(ci.quantity for ci in existing_items)
+    replaced_existing = False
 
-    if existing_items and existing_items[0].restaurant_id != rest.id:
+    if existing_items:
         if replace_cart:
+            # Explicit replacement clears ALL existing items (same or different restaurant)
             for ci in existing_items:
                 db.delete(ci)
             db.flush()
             existing_items = []
-        else:
+            replaced_existing = True
+        elif existing_items[0].restaurant_id != rest.id:
             other_rest = db.get(Restaurant, existing_items[0].restaurant_id)
             other_name = other_rest.name if other_rest else existing_items[0].restaurant_id
             raise CommerceError(
@@ -559,7 +583,26 @@ def add_to_cart(
         )
 
     db.commit()
-    return _load_cart_out(db, user)
+    cart_out = _load_cart_out(db, user)
+    emit_event(
+        "cart_mutation",
+        {
+            "action": "add",
+            "dish_id": dish.id,
+            "dish_name": dish.name,
+            "restaurant_id": rest.id,
+            "quantity": quantity,
+            "replace_cart": replace_cart,
+            "replaced_existing": replaced_existing,
+            "previous_item_count": prev_item_count,
+            "ok": True,
+            "item_count": cart_out.item_count,
+            "total": cart_out.total,
+        },
+        severity="info",
+        owner_user_id=owner_id,
+    )
+    return cart_out
 
 
 def update_cart_item(db: Session, user: User, dish_id: str, quantity: int) -> CartOut:
@@ -575,13 +618,28 @@ def update_cart_item(db: Session, user: User, dish_id: str, quantity: int) -> Ca
     if not ci:
         raise CommerceError(f"Dish '{dish_id}' is not in your cart.", status_code=404, code="cart_item_not_found")
 
+    action = "remove" if quantity == 0 else "update"
     if quantity == 0:
         db.delete(ci)
     else:
         ci.quantity = quantity
         ci.updated_at = _utcnow()
     db.commit()
-    return _load_cart_out(db, user)
+    cart_out = _load_cart_out(db, user)
+    emit_event(
+        "cart_mutation",
+        {
+            "action": action,
+            "dish_id": dish_id.strip().upper(),
+            "quantity": quantity,
+            "ok": True,
+            "item_count": cart_out.item_count,
+            "total": cart_out.total,
+        },
+        severity="info",
+        owner_user_id=current_owner_user_id.get() or user.id,
+    )
+    return cart_out
 
 
 def remove_from_cart(db: Session, user: User, dish_id: str) -> CartOut:
@@ -590,10 +648,19 @@ def remove_from_cart(db: Session, user: User, dish_id: str) -> CartOut:
 
 def clear_cart(db: Session, user: User) -> CartOut:
     items = db.scalars(select(CartItem).where(CartItem.user_id == user.id)).all()
+    removed = len(items)
     for ci in items:
         db.delete(ci)
     db.commit()
-    return _load_cart_out(db, user)
+    cart_out = _load_cart_out(db, user)
+    if removed > 0:
+        emit_event(
+            "cart_mutation",
+            {"action": "clear", "removed_rows": removed, "ok": True, "item_count": 0, "total": 0.0},
+            severity="info",
+            owner_user_id=current_owner_user_id.get() or user.id,
+        )
+    return cart_out
 
 
 def _validate_cart_for_order(
@@ -732,6 +799,21 @@ def preview_order(
     )
     db.add(confirmation)
     db.commit()
+
+    emit_event(
+        "order_preview",
+        {
+            "restaurant_id": cart.restaurant_id or "",
+            "restaurant_name": cart.restaurant_name or "",
+            "item_count": cart.item_count,
+            "total": cart.total,
+            "eta_minutes": cart.estimated_eta_minutes or 25,
+            "requires_high_value_confirmation": constraints["requires_high_value_confirmation"],
+            "confirmation_id": confirmation_id,  # scrubbed automatically by redact_sensitive()
+        },
+        severity="info",
+        owner_user_id=current_owner_user_id.get() or user.id,
+    )
 
     msg = "Order preview ready. Review the details and confirm using confirmation_id to place the order."
     if constraints["requires_high_value_confirmation"]:
@@ -930,7 +1012,21 @@ def place_order(
         db.delete(ci)
 
     db.commit()
-    return _order_to_out(db, _fetch_order_for_user(db, user, order.id))
+    order_out = _order_to_out(db, _fetch_order_for_user(db, user, order.id))
+    emit_event(
+        "order_placed",
+        {
+            "order_id": order_out.id,
+            "restaurant_id": order_out.restaurant_id,
+            "restaurant_name": order_out.restaurant_name,
+            "total": order_out.total,
+            "status": order_out.status,
+            "high_value_confirmed": order_out.high_value_confirmed,
+        },
+        severity="success",
+        owner_user_id=current_owner_user_id.get() or user.id,
+    )
+    return order_out
 
 
 def _fetch_order_for_user(db: Session, user: User, order_id: str) -> Order:
@@ -1056,6 +1152,19 @@ def cancel_order(db: Session, user: User, order_id: str, reason: Optional[str] =
         )
     )
     db.commit()
+
+    emit_event(
+        "order_cancelled",
+        {
+            "order_id": order.id,
+            "restaurant_id": order.restaurant_id,
+            "status": "CANCELLED",
+            "reason": cancel_reason,
+            "refund_amount": round(order.total, 2),
+        },
+        severity="warning",
+        owner_user_id=current_owner_user_id.get() or user.id,
+    )
 
     return CancelOrderOut(
         order_id=order.id,

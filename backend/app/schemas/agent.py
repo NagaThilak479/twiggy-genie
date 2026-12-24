@@ -47,6 +47,9 @@ class ChatResponse(BaseModel):
     session_id: str
     reply: str
     provider: str
+    requested_provider: Optional[str] = None
+    fallback_used: bool = False
+    fallback_reason: Optional[str] = None
     tool_trace: List[ToolTraceItem] = Field(default_factory=list)
     recommended_restaurants: List[dict[str, Any]] = Field(default_factory=list)
     recommended_dishes: List[dict[str, Any]] = Field(default_factory=list)

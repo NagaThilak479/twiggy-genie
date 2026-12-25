@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
+  ChevronRight,
   Clock,
   Home,
   Lock,
@@ -675,17 +676,22 @@ export default function App() {
                                 (!m.recommended_dishes || m.recommended_dishes.length === 0) && (
                                   <div className="mt-3 flex flex-wrap gap-2">
                                     {m.recommended_restaurants.slice(0, 4).map((r) => (
-                                      <div
+                                      <button
                                         key={r.id}
-                                        className="rounded-xl border border-[#ECEEF2] bg-[#FAFAFC] px-3 py-1.5 text-[11px] inline-flex items-center gap-1.5"
+                                        type="button"
+                                        disabled={sending}
+                                        title={`View safe menu from ${r.name}`}
+                                        onClick={() => sendMessage(`Show me safe dishes from ${r.name}`)}
+                                        className="group rounded-xl border border-[#ECEEF2] bg-[#FAFAFC] hover:border-[#FF5A1F] hover:bg-[#FFF6F2] disabled:opacity-60 disabled:cursor-not-allowed px-3 py-1.5 text-[11px] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                                       >
-                                        <Store className="h-3 w-3 text-[#FF5A1F]" />
+                                        <Store className="h-3 w-3 text-[#FF5A1F] shrink-0" />
                                         <span className="font-semibold text-[#14151A]">{r.name}</span>
                                         <span className="text-[#646978] inline-flex items-center gap-0.5">
                                           <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
                                           {r.rating}
                                         </span>
-                                      </div>
+                                        <ChevronRight className="h-3 w-3 text-[#9CA3AF] group-hover:text-[#FF5A1F] group-hover:translate-x-0.5 transition-all shrink-0" />
+                                      </button>
                                     ))}
                                   </div>
                                 )}

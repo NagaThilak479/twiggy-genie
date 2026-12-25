@@ -438,9 +438,9 @@ def _build_gemini_generation_config(model: str, include_thinking: bool = True) -
     }
     if include_thinking:
         low = (model or "").lower()
-        if "2.5-flash" in low or "flash-lite" in low:
+        if "2.5-flash" in low:
             cfg["thinkingConfig"] = {"thinkingBudget": 0}
-        elif any(tag in low for tag in ("hydrogen", "pro", "thinking", "3.", "4-")):
+        elif any(tag in low for tag in ("hydrogen", "pro", "thinking", "3.", "4-")) and "flash-lite" not in low:
             cfg["thinkingConfig"] = {"thinkingBudget": 128}
     return cfg
 
@@ -720,8 +720,12 @@ def _run_gemini_loop(
                         # Cleanly drop thinkingConfig if this model rejects it (HTTP 400)
                         if (
                             include_thinking
+                            and "thinkingConfig" in payload.get("generationConfig", {})
                             and exc.status_code == 400
-                            and any(k in exc.message.lower() for k in ("thinking", "thinkingconfig", "thinkingbudget"))
+                            and any(
+                                k in exc.message.lower()
+                                for k in ("thinking", "thinkingconfig", "thinkingbudget", "invalid argument", "invalid_argument")
+                            )
                         ):
                             include_thinking = False
                             payload["generationConfig"] = _build_gemini_generation_config(model, include_thinking=False)

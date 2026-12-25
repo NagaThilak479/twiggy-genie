@@ -259,11 +259,11 @@ def test_gemini_model_failover_primary_503_to_secondary_200_no_duplicate_mutatio
         assert res.model == "gemini-flash-lite-latest"
         assert res.content == "Recovered on secondary model!"
         assert len(mutating_calls) == 0
-        # Confirm generationConfig and thinkingConfig were sent
+        # Confirm generationConfig sent (thinkingConfig omitted for non-2.5 flash-lite models)
         gen_cfg = seen_payloads[-1].get("generationConfig", {})
         assert gen_cfg.get("temperature") == 0.2
         assert gen_cfg.get("maxOutputTokens") == 1024
-        assert gen_cfg.get("thinkingConfig") == {"thinkingBudget": 0}
+        assert "thinkingConfig" not in gen_cfg
         assert any("gemini-primary-test" in u for u in seen_urls)
         assert any("gemini-flash-lite-latest" in u for u in seen_urls)
     finally:

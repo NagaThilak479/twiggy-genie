@@ -105,7 +105,7 @@ const QUICK_PROMPTS = [
   'Get me a light Jain lunch',
   'Order 10 paneer biryanis for the office',
   'Something nice',
-  'Make it two',
+  'Best rated veg biryani near me',
 ];
 
 function stripMarkdownForSpeech(text: string): string {
@@ -793,15 +793,15 @@ export default function App() {
                       </button>
                     )}
 
-                    <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full">
+                    <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full auto-rows-fr">
                       {QUICK_PROMPTS.map((q) => (
                         <button
                           key={q}
                           type="button"
                           onClick={() => sendMessage(q)}
-                          className="text-left rounded-2xl border border-[#E7E9EE] bg-white hover:border-[#FF5A1F]/50 hover:shadow-xs px-4 py-3 text-xs font-medium text-[#252833] transition cursor-pointer"
+                          className="h-full flex items-center text-left rounded-2xl border border-[#E7E9EE] bg-white hover:border-[#FF5A1F]/50 hover:shadow-xs px-4 py-3 text-xs font-medium text-[#252833] leading-snug transition cursor-pointer"
                         >
-                          “{q}”
+                          <span>“{q}”</span>
                         </button>
                       ))}
                     </div>

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import type { Dish, MenuResponse, Restaurant, UserProfile } from '../types';
 import { api } from '../services/api';
+import { getRestaurantCoverImage } from '../lib/cuisineImages';
 import { DietBadge, SafetyChip, SpiceMeter } from './Badges';
 
 const CITIES = ['All', 'Bengaluru', 'Mumbai', 'Delhi', 'Hyderabad', 'Chennai', 'Pune'];
@@ -442,53 +443,71 @@ export const ExploreView: React.FC<Props> = ({ user, onAddToCart, initialCuisine
           {loading || menuLoading ? (
             <div className="py-20 text-center text-sm text-[#646978]">Loading restaurants...</div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {restaurants.map((r) => (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+              {restaurants.map((r, idx) => (
                 <button
                   key={r.id}
                   type="button"
                   onClick={() => openMenu(r)}
-                  className="text-left rounded-2xl border border-[#E7E9EE] bg-white p-4 hover:border-[#FF5A1F]/50 hover:shadow-md transition flex flex-col justify-between cursor-pointer"
+                  className="group text-left rounded-2xl overflow-hidden border border-[#E7E9EE] bg-white hover:border-[#FF5A1F]/60 hover:-translate-y-0.5 hover:shadow-lg transition-all duration-200 flex flex-col cursor-pointer"
                 >
-                  <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[10px] font-mono font-semibold text-[#646978] bg-[#F3F4F6] px-2 py-0.5 rounded">
-                        {r.id}
+                  <div className="relative h-36 w-full overflow-hidden bg-[#14151A]">
+                    <img
+                      src={getRestaurantCoverImage(r.cuisine, `${r.id}-${idx}`)}
+                      alt={`${r.name} — ${r.cuisine}`}
+                      loading="lazy"
+                      className={`h-full w-full object-cover group-hover:scale-105 transition-transform duration-500 ${
+                        r.is_open ? '' : 'grayscale opacity-75'
+                      }`}
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-black/20" />
+                    <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider shadow-xs ${
+                          r.is_open
+                            ? 'bg-emerald-500/95 text-white'
+                            : 'bg-rose-600/95 text-white'
+                        }`}
+                      >
+                        <span className="h-1.5 w-1.5 rounded-full bg-white" />
+                        {r.is_open ? 'OPEN' : 'CLOSED'}
                       </span>
-                      <div className="flex items-center gap-1.5">
-                        {r.has_prompt_injection_flag && (
-                          <span title="Contains prompt-injection test string">
-                            <ShieldAlert className="h-3.5 w-3.5 text-amber-600" />
-                          </span>
-                        )}
+                      {r.has_prompt_injection_flag && (
                         <span
-                          className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                            r.is_open ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
-                          }`}
+                          title="Contains untrusted text (safely isolated)"
+                          className="h-6 w-6 rounded-full bg-amber-100/95 flex items-center justify-center shadow-xs"
                         >
-                          {r.is_open ? 'OPEN' : 'CLOSED'}
+                          <ShieldAlert className="h-3.5 w-3.5 text-amber-700" />
                         </span>
-                      </div>
+                      )}
                     </div>
-                    <h3 className="font-display font-bold text-base text-[#14151A] mt-2 flex items-center gap-1.5">
-                      <Store className="h-4 w-4 text-[#FF5A1F] shrink-0" />
-                      <span className="truncate">{r.name}</span>
-                    </h3>
-                    <p className="text-xs text-[#646978] mt-0.5">
-                      {r.cuisine} · {r.city} · {'₹'.repeat(r.price_band)}
-                    </p>
+                    <div className="absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1 rounded-lg bg-[#0F8A43] text-white px-2 py-0.5 text-[11px] font-bold shadow-sm">
+                        <Star className="h-3 w-3 fill-white text-white" />
+                        {r.rating}
+                      </span>
+                      <span className="inline-flex items-center gap-1 rounded-lg bg-white/95 backdrop-blur-sm text-[#14151A] px-2 py-0.5 text-[11px] font-bold shadow-sm">
+                        <Clock className="h-3 w-3 text-[#FF5A1F]" />
+                        ~{r.estimated_eta_minutes} min
+                      </span>
+                    </div>
                   </div>
 
-                  <div className="flex items-center justify-between mt-4 pt-3 border-t border-[#F1F2F6] text-xs">
-                    <span className="inline-flex items-center gap-1 font-semibold text-[#14151A]">
-                      <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-                      {r.rating}
-                    </span>
-                    <span className="text-[#646978] inline-flex items-center gap-1">
-                      <Clock className="h-3.5 w-3.5" />
-                      ~{r.estimated_eta_minutes} min
-                    </span>
-                    <span className="font-semibold text-[#FF5A1F]">View Menu →</span>
+                  <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+                    <div>
+                      <h3 className="font-display font-bold text-base text-[#14151A] truncate">
+                        {r.name}
+                      </h3>
+                      <p className="text-xs text-[#646978] mt-0.5 font-medium">
+                        {r.cuisine} · {r.city} · {'₹'.repeat(r.price_band)}
+                      </p>
+                    </div>
+                    <div className="flex items-center justify-between pt-2.5 border-t border-[#F1F2F6] text-xs">
+                      <span className="text-[11px] text-[#646978] truncate">{r.open_hours}</span>
+                      <span className="font-bold text-[#FF5A1F] group-hover:translate-x-0.5 transition-transform shrink-0">
+                        View Menu →
+                      </span>
+                    </div>
                   </div>
                 </button>
               ))}

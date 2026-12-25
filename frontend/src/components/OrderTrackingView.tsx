@@ -68,6 +68,7 @@ export const OrderTrackingView: React.FC<Props> = ({ orderId, onBack }) => {
   const restMarkerRef = useRef<L.Marker | null>(null);
   const custMarkerRef = useRef<L.Marker | null>(null);
   const courierMarkerRef = useRef<L.Marker | null>(null);
+  const routeHaloRef = useRef<L.Polyline | null>(null);
   const remainingLineRef = useRef<L.Polyline | null>(null);
   const completedLineRef = useRef<L.Polyline | null>(null);
   const fittedRef = useRef(false);
@@ -147,8 +148,10 @@ export const OrderTrackingView: React.FC<Props> = ({ orderId, onBack }) => {
       scrollWheelZoom: false,
     }).setView([12.9716, 77.5946], 13);
 
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap contributors',
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+      attribution:
+        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
+      subdomains: 'abcd',
       maxZoom: 19,
     }).addTo(map);
 
@@ -164,6 +167,7 @@ export const OrderTrackingView: React.FC<Props> = ({ orderId, onBack }) => {
       custMarkerRef.current = null;
       courierMarkerRef.current = null;
       courierPosRef.current = null;
+      routeHaloRef.current = null;
       remainingLineRef.current = null;
       completedLineRef.current = null;
     };
@@ -202,12 +206,26 @@ export const OrderTrackingView: React.FC<Props> = ({ orderId, onBack }) => {
       const completedPts = snapshot.courier_location ? fullRoute.slice(0, splitIdx + 1) : [];
       const remainingPts = fullRoute.slice(splitIdx);
 
+      if (!routeHaloRef.current) {
+        routeHaloRef.current = L.polyline(fullRoute, {
+          color: '#14151A',
+          weight: 9,
+          opacity: 0.16,
+          lineCap: 'round',
+          lineJoin: 'round',
+        }).addTo(map);
+      } else {
+        routeHaloRef.current.setLatLngs(fullRoute);
+      }
+
       if (!remainingLineRef.current) {
         remainingLineRef.current = L.polyline(remainingPts, {
-          color: '#14151A',
+          color: '#FF5A1F',
           weight: 4,
           opacity: 0.55,
           dashArray: '8 8',
+          lineCap: 'round',
+          lineJoin: 'round',
         }).addTo(map);
       } else {
         remainingLineRef.current.setLatLngs(remainingPts);
@@ -217,7 +235,9 @@ export const OrderTrackingView: React.FC<Props> = ({ orderId, onBack }) => {
         completedLineRef.current = L.polyline(completedPts, {
           color: '#FF5A1F',
           weight: 5,
-          opacity: 0.95,
+          opacity: 0.98,
+          lineCap: 'round',
+          lineJoin: 'round',
         }).addTo(map);
       } else {
         completedLineRef.current.setLatLngs(completedPts);

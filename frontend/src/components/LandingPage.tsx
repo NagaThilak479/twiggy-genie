@@ -12,10 +12,10 @@ import {
   Star,
   Store,
   Terminal,
-  UtensilsCrossed,
 } from 'lucide-react';
 import { FloatingFoodHero, type FloatingImage } from '@/components/ui/hero-section-7';
 import { DishOrbitCarousel, type Dish as OrbitDish } from '@/components/ui/dish-orbit-carousel';
+import { getCategoryImage, getRestaurantCoverImage } from '@/lib/cuisineImages';
 import { api } from '@/services/api';
 import type { Restaurant, UserProfile } from '@/types';
 
@@ -179,7 +179,7 @@ const CITY_SHOWCASE = [
     name: 'Pune',
     tagline: 'Sweet mithai, street bites & wholesome bowls',
     accent: 'from-[#1D1F27] to-[#2A2029]',
-    pill: 'Desserts · Street Food',
+    pill: 'Desserts · Chaat',
     image: 'https://images.unsplash.com/photo-1625220194771-7ebdea0b70b9?auto=format&fit=crop&w=480&h=320&q=80',
   },
 ];
@@ -204,19 +204,19 @@ const HOW_IT_WORKS = [
     step: '01',
     icon: MessageSquare,
     title: 'Tell Genie what you crave',
-    body: 'Describe mood, spice level, budget, or ETA naturally — like “spicy veg under ₹300 arriving in 30 minutes.”',
+    body: 'Describe mood, spice level, budget, or delivery time naturally — like “spicy veg under ₹300 arriving in 30 minutes.”',
   },
   {
     step: '02',
     icon: ShieldCheck,
-    title: 'Filtered by real backend safety',
-    body: 'Every dish is checked against your veg, Jain, eggetarian, allergen, and open-restaurant rules before hitting your cart.',
+    title: 'Matched to your taste & diet',
+    body: 'Every dish is automatically checked against your veg, Jain, egg, allergy, and budget preferences before it reaches your cart.',
   },
   {
     step: '03',
     icon: Lock,
-    title: 'Preview first, confirm explicitly',
-    body: 'Genie generates a single-use expiring confirmation ID bound to your exact cart. Nothing is ever ordered without your yes.',
+    title: 'Preview first, confirm in one tap',
+    body: 'Review the exact items, fees, and ETA before you say yes. Nothing is ever ordered without your explicit confirmation.',
   },
 ];
 
@@ -282,7 +282,6 @@ export const LandingPage: React.FC<Props> = ({
   }, [user]);
 
   const featured = liveRestaurants ?? CATALOG_PREVIEW;
-  const usingLiveFeed = liveRestaurants !== null;
 
   return (
     <div className="min-h-screen bg-[#FAF6F0] text-[#14151A] flex flex-col">
@@ -459,7 +458,7 @@ export const LandingPage: React.FC<Props> = ({
                   />
                   <div className={`absolute inset-0 bg-gradient-to-t ${city.accent} via-black/35 to-transparent`} />
                   <div className="absolute inset-x-0 bottom-0 p-3.5">
-                    <span className="inline-block rounded-full bg-white/15 backdrop-blur-sm border border-white/20 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white/95 mb-1.5">
+                    <span className="inline-block whitespace-nowrap rounded-full bg-white/15 backdrop-blur-sm border border-white/20 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white/95 mb-1.5">
                       {city.pill}
                     </span>
                     <div className="font-display font-extrabold text-base text-white tracking-tight leading-tight flex items-center justify-between gap-1">
@@ -501,32 +500,38 @@ export const LandingPage: React.FC<Props> = ({
         </section>
 
         {/* 4. How It Works */}
-        <section id="how-it-works" className="bg-white border-y border-[#ECE4D8] py-16 sm:py-20">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6">
-            <div className="text-center max-w-xl mx-auto">
-              <span className="text-[11px] font-bold uppercase tracking-widest text-[#FF5A1F]">
+        <section id="how-it-works" className="bg-[#14151A] text-white border-y border-[#2A2D38] py-16 sm:py-20 relative overflow-hidden">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 h-64 w-[36rem] rounded-full bg-[#FF5A1F]/12 blur-3xl"
+          />
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 relative z-10">
+            <div className="text-center max-w-2xl mx-auto">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 border border-white/15 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.18em] text-[#FF8A5C]">
                 How It Works
               </span>
-              <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#14151A] mt-2">
-                From craving to confirmed order in three safe steps
+              <h2 className="font-display text-2xl sm:text-4xl font-extrabold tracking-tight text-white mt-3">
+                From craving to doorstep in three effortless steps
               </h2>
             </div>
 
-            <div className="mt-12 grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="mt-12 grid grid-cols-1 md:grid-cols-3 gap-5">
               {HOW_IT_WORKS.map(({ step, icon: Icon, title, body }) => (
                 <div
                   key={step}
-                  className="rounded-3xl bg-[#FAF6F0] border border-[#ECE4D8] p-6 flex flex-col gap-4"
+                  className="rounded-3xl bg-[#1E2028] border border-white/10 hover:border-[#FF5A1F]/50 p-7 flex flex-col gap-5 transition-colors shadow-lg shadow-black/20"
                 >
                   <div className="flex items-center justify-between">
-                    <div className="h-11 w-11 rounded-2xl bg-[#FF5A1F] text-white flex items-center justify-center shadow-sm shadow-[#FF5A1F]/25">
+                    <div className="h-12 w-12 rounded-2xl bg-[#FF5A1F] text-white flex items-center justify-center shadow-md shadow-[#FF5A1F]/30">
                       <Icon className="h-5 w-5" />
                     </div>
-                    <span className="font-display text-2xl font-bold text-[#DFD5C7]">{step}</span>
+                    <span className="font-display text-4xl font-extrabold tracking-tight text-white/15">
+                      {step}
+                    </span>
                   </div>
                   <div>
-                    <h3 className="font-display font-bold text-lg text-[#14151A]">{title}</h3>
-                    <p className="text-sm text-[#5A5E6C] mt-1.5 leading-relaxed">{body}</p>
+                    <h3 className="font-display font-bold text-lg text-white leading-snug">{title}</h3>
+                    <p className="text-sm text-white/70 mt-2 leading-relaxed">{body}</p>
                   </div>
                 </div>
               ))}
@@ -539,36 +544,45 @@ export const LandingPage: React.FC<Props> = ({
           <div className="max-w-6xl mx-auto px-4 sm:px-6">
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
-                <span className="text-[11px] font-bold uppercase tracking-widest text-[#FF5A1F]">
+                <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#FF5A1F]">
                   Popular Categories
                 </span>
-                <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#14151A] mt-2">
+                <h2 className="font-display text-2xl sm:text-4xl font-extrabold tracking-tight text-[#14151A] mt-1.5">
                   Explore cuisines across six Indian cities
                 </h2>
               </div>
               <button
                 type="button"
                 onClick={() => onExploreRestaurants()}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#E04610] hover:underline cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-full bg-white border border-[#E2D9CC] hover:border-[#FF5A1F] px-4 py-2 text-xs font-bold text-[#14151A] transition cursor-pointer"
               >
                 Browse all restaurants
-                <ArrowRight className="h-3.5 w-3.5" />
+                <ArrowRight className="h-3.5 w-3.5 text-[#FF5A1F]" />
               </button>
             </div>
 
-            <div className="mt-8 grid grid-cols-2 sm:grid-cols-4 gap-3.5">
+            <div className="mt-8 grid grid-cols-2 sm:grid-cols-4 gap-4">
               {CATEGORIES.map((cat) => (
                 <button
                   key={cat.name}
                   type="button"
                   onClick={() => onExploreRestaurants(cat.name)}
-                  className={`text-left rounded-2xl bg-gradient-to-br ${cat.accent} border border-[#E8DFD2] hover:border-[#FF5A1F]/50 hover:shadow-md p-4 transition cursor-pointer group`}
+                  className="group relative overflow-hidden rounded-2xl border border-[#E5DDD0] bg-[#14151A] text-left aspect-[4/3] shadow-sm hover:-translate-y-1 hover:shadow-xl hover:border-[#FF5A1F]/70 transition-all duration-300 cursor-pointer"
                 >
-                  <div className="h-9 w-9 rounded-xl bg-white/90 border border-[#EAE2D6] flex items-center justify-center mb-3 group-hover:scale-105 transition">
-                    <UtensilsCrossed className="h-4 w-4 text-[#FF5A1F]" />
+                  <img
+                    src={getCategoryImage(cat.name)}
+                    alt={`${cat.name} dishes`}
+                    loading="lazy"
+                    className="h-full w-full object-cover opacity-85 group-hover:scale-110 group-hover:opacity-95 transition-transform duration-500"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#14151A]/95 via-[#14151A]/40 to-transparent" />
+                  <div className="absolute inset-x-0 bottom-0 p-4">
+                    <div className="font-display font-extrabold text-base sm:text-lg text-white tracking-tight flex items-center justify-between gap-2 leading-tight">
+                      <span>{cat.name}</span>
+                      <ArrowRight className="h-4 w-4 text-[#FF8A5C] opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all shrink-0" />
+                    </div>
+                    <div className="text-[11px] text-white/80 mt-0.5 line-clamp-1">{cat.desc}</div>
                   </div>
-                  <div className="font-display font-bold text-sm text-[#14151A]">{cat.name}</div>
-                  <div className="text-[11px] text-[#646978] mt-0.5">{cat.desc}</div>
                 </button>
               ))}
             </div>
@@ -580,54 +594,72 @@ export const LandingPage: React.FC<Props> = ({
           <div className="max-w-6xl mx-auto px-4 sm:px-6">
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
-                <span className="text-[11px] font-bold uppercase tracking-widest text-[#FF5A1F]">
+                <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#FF5A1F]">
                   Featured Restaurants
                 </span>
-                <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#14151A] mt-2">
-                  Top-rated kitchens from our real catalog
+                <h2 className="font-display text-2xl sm:text-4xl font-extrabold tracking-tight text-[#14151A] mt-1.5">
+                  Top-rated kitchens ready to cook
                 </h2>
               </div>
-              <span className="text-[11px] font-medium text-[#7A746C] bg-[#FAF6F0] border border-[#EAE2D6] px-3 py-1 rounded-full">
-                {usingLiveFeed ? 'Live backend feed' : 'Verified catalog preview · Sign in for live ETA'}
-              </span>
+              <button
+                type="button"
+                onClick={() => onExploreRestaurants()}
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#E04610] hover:underline cursor-pointer"
+              >
+                See all kitchens
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
             </div>
 
-            <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {featured.map((r) => (
+            <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+              {featured.map((r, idx) => (
                 <button
                   key={r.id}
                   type="button"
-                  onClick={() => onExploreRestaurants(r.cuisine)}
-                  className="text-left rounded-2xl border border-[#ECE4D8] bg-[#FAF6F0]/60 hover:bg-white hover:border-[#FF5A1F]/50 hover:shadow-md p-5 transition flex flex-col justify-between cursor-pointer"
+                  onClick={() => onExploreRestaurants(r.cuisine, r.city)}
+                  className="group text-left rounded-3xl overflow-hidden border border-[#ECE4D8] bg-white hover:border-[#FF5A1F]/60 hover:-translate-y-0.5 hover:shadow-xl transition-all duration-300 flex flex-col cursor-pointer"
                 >
-                  <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[10px] font-mono font-semibold text-[#646978] bg-white border border-[#EAE2D6] px-2 py-0.5 rounded">
-                        {r.id}
-                      </span>
-                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70">
-                        OPEN
+                  <div className="relative h-40 w-full overflow-hidden bg-[#14151A]">
+                    <img
+                      src={getRestaurantCoverImage(r.cuisine, `${r.id}-${idx}`)}
+                      alt={`${r.name} — ${r.cuisine}`}
+                      loading="lazy"
+                      className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-black/20" />
+                    <div className="absolute top-3 left-3">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/95 text-white px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider shadow-xs">
+                        <span className="h-1.5 w-1.5 rounded-full bg-white" />
+                        Open
                       </span>
                     </div>
-                    <h3 className="font-display font-bold text-base text-[#14151A] mt-3 flex items-center gap-1.5">
-                      <Store className="h-4 w-4 text-[#FF5A1F] shrink-0" />
-                      <span className="truncate">{r.name}</span>
-                    </h3>
-                    <p className="text-xs text-[#646978] mt-1">
-                      {r.cuisine} · {r.city} · {'₹'.repeat(r.price_band)}
-                    </p>
+                    <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1 rounded-lg bg-[#0F8A43] text-white px-2 py-0.5 text-[11px] font-bold shadow-sm">
+                        <Star className="h-3 w-3 fill-white text-white" />
+                        {r.rating}
+                      </span>
+                      <span className="inline-flex items-center gap-1 rounded-lg bg-white/95 backdrop-blur-sm text-[#14151A] px-2 py-0.5 text-[11px] font-bold shadow-sm">
+                        <Clock className="h-3 w-3 text-[#FF5A1F]" />
+                        {r.estimated_eta_minutes ? `~${r.estimated_eta_minutes} min` : r.open_hours}
+                      </span>
+                    </div>
                   </div>
 
-                  <div className="flex items-center justify-between mt-4 pt-3 border-t border-[#EAE2D6] text-xs">
-                    <span className="inline-flex items-center gap-1 font-semibold text-[#14151A]">
-                      <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-                      {r.rating}
-                    </span>
-                    <span className="text-[#646978] inline-flex items-center gap-1">
-                      <Clock className="h-3.5 w-3.5" />
-                      {r.estimated_eta_minutes ? `~${r.estimated_eta_minutes} min` : r.open_hours}
-                    </span>
-                    <span className="font-semibold text-[#FF5A1F]">Explore →</span>
+                  <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+                    <div>
+                      <h3 className="font-display font-extrabold text-base text-[#14151A] truncate">
+                        {r.name}
+                      </h3>
+                      <p className="text-xs text-[#646978] mt-0.5 font-medium">
+                        {r.cuisine} · {r.city} · {'₹'.repeat(r.price_band)}
+                      </p>
+                    </div>
+                    <div className="flex items-center justify-between pt-2.5 border-t border-[#F0EAE0] text-xs">
+                      <span className="text-[#646978] font-medium">Safety-checked menu</span>
+                      <span className="font-bold text-[#FF5A1F] group-hover:translate-x-0.5 transition-transform">
+                        Explore →
+                      </span>
+                    </div>
                   </div>
                 </button>
               ))}

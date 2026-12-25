@@ -289,7 +289,7 @@ export const ExploreView: React.FC<Props> = ({ user, onAddToCart, initialCuisine
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && fetchRestaurants()}
-                placeholder="Search restaurant, ID (R001), or dish..."
+                placeholder="Search restaurants, cuisines, or dishes..."
                 className="w-full pl-9 pr-3 py-2 rounded-xl border border-[#DCE0E8] text-xs outline-none focus:border-[#FF5A1F]"
               />
             </div>

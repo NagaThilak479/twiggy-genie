@@ -117,13 +117,10 @@ def decode_access_token(token: str) -> dict:
 
 
 def resolve_user_from_token(token: str, db: Session) -> User:
+    from sqlalchemy import select
+
     payload = decode_access_token(token)
-    if is_token_revoked(payload.get("jti"), db):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token has been revoked. Please sign in again.",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+    jti = payload.get("jti")
     user_id = payload.get("sub")
     if not isinstance(user_id, str) or not user_id.strip():
         raise HTTPException(
@@ -131,7 +128,44 @@ def resolve_user_from_token(token: str, db: Session) -> User:
             detail="Invalid token payload",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    user = db.get(User, user_id)
+
+    now = _utcnow()
+    # Fast in-memory revocation cache hit rejects immediately without hitting DB
+    if jti:
+        with _revoked_lock:
+            cached_exp = _revoked_cache.get(jti)
+            if cached_exp is not None:
+                if cached_exp > now:
+                    raise HTTPException(
+                        status_code=status.HTTP_401_UNAUTHORIZED,
+                        detail="Token has been revoked. Please sign in again.",
+                        headers={"WWW-Authenticate": "Bearer"},
+                    )
+                _revoked_cache.pop(jti, None)
+
+        # Single SQL round-trip: fetch User and active RevokedToken row together
+        stmt = (
+            select(User, RevokedToken)
+            .outerjoin(
+                RevokedToken,
+                (RevokedToken.jti == jti) & (RevokedToken.expires_at > now),
+            )
+            .where(User.id == user_id)
+        )
+        row = db.execute(stmt).first()
+        user = row[0] if row else None
+        revoked_row = row[1] if row else None
+        if revoked_row is not None:
+            with _revoked_lock:
+                _revoked_cache[jti] = revoked_row.expires_at
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Token has been revoked. Please sign in again.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+    else:
+        user = db.get(User, user_id)
+
     if not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

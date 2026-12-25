@@ -38,20 +38,31 @@ CUISINE_KEYWORDS = {
     "south indian": "South Indian",
     "dosa": "South Indian",
     "idli": "South Indian",
+    "idly": "South Indian",
+    "sambar": "South Indian",
+    "sambhar": "South Indian",
     "upma": "South Indian",
     "vada": "South Indian",
+    "uttapam": "South Indian",
+    "pongal": "South Indian",
     "north indian": "North Indian",
     "paneer": "North Indian",
     "dal": "North Indian",
     "roti": "North Indian",
     "naan": "North Indian",
     "tikka": "North Indian",
+    "paratha": "North Indian",
+    "chole": "North Indian",
+    "rajma": "North Indian",
+    "thali": "North Indian",
     "chinese": "Chinese",
     "noodles": "Chinese",
     "fried rice": "Chinese",
     "manchurian": "Chinese",
     "momos": "Chinese",
     "biryani": "Biryani",
+    "biriyani": "Biryani",
+    "pulao": "Biryani",
     "dessert": "Desserts",
     "sweet": "Desserts",
     "cake": "Desserts",
@@ -65,10 +76,58 @@ CUISINE_KEYWORDS = {
     "healthy": "Healthy",
     "salad": "Healthy",
     "bowl": "Healthy",
+    "soup": "Healthy",
     "street food": "Street Food",
     "chaat": "Street Food",
     "samosa": "Street Food",
     "pav": "Street Food",
+    "roll": "Street Food",
+    "wrap": "Street Food",
+}
+
+# Common Indian transliteration / spelling aliases normalized before catalog lookup
+DISH_SPELLING_ALIASES = {
+    "idly": "idli",
+    "idlys": "idli",
+    "idlis": "idli",
+    "sambhar": "sambar",
+    "biriyani": "biryani",
+    "briyani": "biryani",
+    "panir": "paneer",
+    "dosai": "dosa",
+    "dosas": "dosa",
+    "parota": "paratha",
+    "parotta": "paratha",
+    "momo": "momos",
+}
+
+NON_DISH_TOKENS = {
+    "order", "add", "buy", "purchase", "get", "me", "want", "need", "like", "love",
+    "please", "pls", "plz", "some", "any", "something", "anything", "restaurant",
+    "restaurants", "place", "places", "open", "now", "nearby", "near", "here",
+    "from", "at", "in", "to", "my", "cart", "for", "a", "an", "the", "with",
+    "without", "no", "veg", "vegetarian", "jain", "nonveg", "egg", "eggetarian",
+    "spicy", "mild", "light", "cheap", "cheaper", "affordable", "budget", "under",
+    "below", "within", "max", "fast", "quick", "good", "best", "nice", "food",
+    "dish", "dishes", "meal", "meals", "item", "items", "show", "find", "search",
+    "suggest", "recommend", "browse", "menu", "give", "bring", "have", "eating",
+    "eat", "hungry", "whatever", "doesn", "doesnt", "matter", "choose", "pick",
+    "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+    "min", "mins", "minutes", "minute", "rs", "inr", "rupees", "today", "tonight",
+    "lunch", "dinner", "breakfast", "snack", "snacks", "this", "that", "it", "them",
+    "is", "are", "was", "be", "can", "could", "would", "should", "will", "do",
+    "which", "who", "where", "when", "what", "how", "arrives", "arrive", "arriving",
+    "deliver", "delivered", "delivery", "takes", "take", "allergic", "allergy",
+    "allergens", "free", "avoid", "make", "swap", "replace", "less", "more", "very",
+    "extra", "super", "just", "only", "also", "then", "and", "but", "not", "into",
+    "about", "around", "per", "each", "really", "looking", "instead", "options",
+    "option", "close", "closed", "rating", "rated", "reviews", "top", "low", "high",
+    "price", "priced", "cost", "value", "total", "confirm", "yes", "ok", "okay",
+    "peanut", "peanuts", "dairy", "milk", "gluten", "wheat", "soy", "soya",
+    "shellfish", "nut", "nuts", "cashew", "almond", "am", "im", "i",
+    "comfort", "comforting", "cozy", "warm", "hearty", "filling", "based",
+    "preference", "preferences", "profile", "saved", "fine", "works", "either",
+    "decide", "favorite", "favourite", "popular", "recommended",
 }
 
 ALLERGEN_MENTIONS = {
@@ -157,7 +216,8 @@ def build_system_prompt(
         "5. If order total exceeds ₹2000, explicitly inform the user and require extra confirmation (confirm_high_value=true).\n"
         "6. If essential info is missing or ambiguous (e.g., 'something nice', 'order biryani' with many options, 'make it two' with an empty cart), ask exactly ONE concise clarifying question.\n"
         "7. Preserve city, diet, allergens, budget, and existing cart context across turns. Never silently wipe or switch restaurants.\n"
-        "8. Keep replies concise, helpful, and explain why recommended dishes match the user's constraints."
+        "8. Keep replies concise, friendly, and customer-ready. Do NOT mention internal tool names, MCP terminology, API errors, or fallback details in customer text.\n"
+        "9. Never repeat the same search_restaurants call with identical arguments in a single turn. If the user says 'any restaurant is fine', 'anything is fine', 'comforting', or 'based on my preferences', immediately search using their saved city, diet, allergens, and budget and present concrete real options with prices and ETAs."
     )
 
 
@@ -216,26 +276,89 @@ def _extract_spice(text: str) -> Tuple[Optional[int], Optional[int]]:
         return 4, None
     if "spicy" in t and "less spicy" not in t and "not spicy" not in t and "non spicy" not in t:
         return 3, None
-    if any(w in t for w in ["light", "mild", "less spicy", "not spicy", "gentle"]):
+    if any(w in t for w in ["light", "mild", "less spicy", "not spicy", "gentle", "comfort", "comforting", "warm", "cozy"]):
         return None, 2
     return None, None
 
 
-def _extract_cuisine_and_query(text: str) -> Tuple[Optional[str], Optional[str]]:
+def _normalize_dish_query(text: str) -> str:
+    tokens = re.findall(r"[a-z]+", text.lower())
+    return " ".join(DISH_SPELLING_ALIASES.get(tok, tok) for tok in tokens)
+
+
+def _is_restaurant_relaxation(message: str) -> bool:
+    """Detect user relaxing the restaurant constraint (e.g., 'Any restaurant is fine', 'You pick')."""
+    t = re.sub(r"[^a-z0-9'\s]", " ", message.lower())
+    t = re.sub(r"\s+", " ", t).strip()
+    return bool(
+        re.fullmatch(
+            r"(?:any(?:\s+(?:open|good|safe))?\s+(?:restaurant|restaurants|place|one)(?:\s+(?:is\s+fine|is\s+ok|is\s+okay|works|will\s+do|please))?|"
+            r"any|anywhere|anything(?:\s+is\s+(?:fine|ok|okay|good)|(?:\s+open))|whatever(?:\s+is\s+open|\s+works|\s+is\s+fine)?|"
+            r"(?:doesn'?t|does\s+not)\s+matter|no\s+preference|you\s+(?:pick|choose|decide)|"
+            r"pick\s+any(?:\s+one)?|surprise\s+me\s+from\s+any|surprise\s+me)",
+            t,
+        )
+    )
+
+
+def _is_preference_discovery_request(message: str) -> bool:
+    """Detect broad preference-based discovery like 'Choose something based on my preferences' or 'Find something comforting'."""
+    t = message.strip().lower()
+    return bool(
+        re.search(
+            r"\b(based\s+on\s+my\s+preferences?|my\s+preferences?|my\s+profile|saved\s+preferences?|something\s+comforting|comfort\s+food|comforting|popular\s+options|recommended\s+for\s+me|choose\s+something|pick\s+something\s+for\s+me)\b",
+            t,
+        )
+    )
+
+
+def _extract_freeform_dish_query(text: str) -> Optional[str]:
+    """Extract a concrete dish phrase even when it is not in CUISINE_KEYWORDS (e.g., 'shawarma', 'idly sambar')."""
     t = text.lower()
+    # Strip explicit city names and allergen-avoidance clauses first
+    t = re.sub(r"\b(?:no|without|avoid|free\s+of|allergic\s+to)\s+[a-z]+(?:\s+[a-z]+)?", " ", t)
+    t = re.sub(r"\b(?:bengaluru|bangalore|mumbai|delhi|hyderabad|chennai|pune)\b", " ", t)
+    t = re.sub(r"\bfrom\s+[a-z0-9&\-\s]+$", " ", t)
+    words = [DISH_SPELLING_ALIASES.get(w, w) for w in re.findall(r"[a-z]+", t)]
+    kept = [w for w in words if len(w) >= 3 and w not in NON_DISH_TOKENS]
+    if not kept:
+        return None
+    # Keep up to 3 meaningful tokens to stay precise on menu matching
+    return " ".join(kept[:3])
+
+
+def _extract_cuisine_and_query(text: str) -> Tuple[Optional[str], Optional[str]]:
+    # Strip explicit "from <restaurant>" / "at <restaurant>" clauses so restaurant names
+    # like "Dosa House 41" aren't mistaken for a required dish filter.
+    t = text.lower()
+    if _extract_restaurant_name(text) is not None:
+        t = re.sub(
+            r"\b(?:from|at)\b\s+[a-z][a-z0-9&\-\s]{1,50}?(?=,|\.|;|\?|$|\s+(?:whatever|please|that|which|who|with|without|under|below|within|near|for|in)\b)",
+            " ",
+            t,
+        )
     cuisine = None
     query = None
     # Check multi-word phrases first
-    for phrase in ["chicken biryani", "paneer biryani", "egg fried rice", "prawn curry", "south indian", "north indian", "street food", "fried rice"]:
+    for phrase in [
+        "chicken biryani", "paneer biryani", "egg fried rice", "prawn curry",
+        "idli sambar", "idly sambar", "masala dosa", "mysore masala dosa",
+        "south indian", "north indian", "street food", "fried rice",
+    ]:
         if phrase in t:
-            query = phrase
+            norm_phrase = _normalize_dish_query(phrase)
+            query = None if norm_phrase in {"south indian", "north indian", "street food"} else norm_phrase
             break
     for kw, c_name in CUISINE_KEYWORDS.items():
-        if kw in t:
+        if re.search(rf"\b{re.escape(kw)}\b", t):
             cuisine = c_name
-            if not query and kw not in {"south indian", "north indian", "street food", "chinese", "biryani", "dessert", "sweet", "seafood", "healthy"}:
-                query = kw
+            if not query and kw not in {"south indian", "north indian", "street food", "chinese", "biryani", "biriyani", "dessert", "sweet", "seafood", "healthy"}:
+                query = DISH_SPELLING_ALIASES.get(kw, kw)
             break
+    if not query and not cuisine:
+        freeform = _extract_freeform_dish_query(t)
+        if freeform:
+            query = freeform
     return cuisine, query
 
 
@@ -631,9 +754,14 @@ def _run_local_agent(
         items = cart["items"]
         target = None
         did_m = re.search(r"\b(D\d{3,4})\b", message, re.IGNORECASE)
+        ord_m = re.search(r"\b(first|1st|second|2nd|third|3rd|fourth|4th)\b", t)
         if did_m:
             did_u = did_m.group(1).upper()
             target = next((i for i in items if i["dish_id"] == did_u), None)
+        elif ord_m:
+            ord_idx = {"first": 0, "1st": 0, "second": 1, "2nd": 1, "third": 2, "3rd": 2, "fourth": 3, "4th": 3}[ord_m.group(1)]
+            if 0 <= ord_idx < len(items):
+                target = items[ord_idx]
         elif any(p in t for p in ["previous", "last", "that item", "it"]):
             last_id = state.get("last_added_dish_id")
             if last_id:
@@ -868,8 +996,53 @@ def _run_local_agent(
             "state": state,
         }
 
-    # 6. Follow-up: explicit "swap X for something less spicy / cheaper / else"
-    if re.search(r"\bswap\b|\breplace\b", t) and not re.search(r"\b(clear|empty)\s+cart\b", t):
+    # 5a. Short follow-up: "Add two", "Add three", "Add 2" (using last added or recommended dish)
+    add_qty_only = re.fullmatch(r"(?:please\s+)?add\s+(one|two|three|four|five|\d{1,2})(?:\s+(?:of\s+(?:it|that|them)|more|plates?|items?))?[.!?]*", t)
+    if add_qty_only:
+        raw_q = add_qty_only.group(1)
+        q_val = WORD_NUMBERS.get(raw_q) if raw_q in WORD_NUMBERS else int(raw_q)
+        target_did = state.get("last_added_dish_id")
+        if not target_did and state.get("last_recommended_dishes"):
+            target_did = state["last_recommended_dishes"][0].get("id")
+        if not target_did:
+            cart = run_tool("view_cart", {})
+            if cart.get("items"):
+                target_did = cart["items"][-1]["dish_id"]
+        if not target_did:
+            return {
+                "reply": "Which dish would you like me to add?",
+                "needs_clarification": True,
+                "state": state,
+            }
+        add_res = run_tool("add_to_cart", {"dish_id": target_did, "quantity": max(1, min(50, q_val)), "replace_cart": False})
+        if not add_res.get("ok"):
+            return {"reply": f"Couldn't add that dish: {add_res.get('error')}", "needs_clarification": True, "state": state}
+        state["last_added_dish_id"] = target_did
+        state.pop("pending_confirmation_id", None)
+        state.pop("pending_hv", None)
+        prev = run_tool("preview_order", {"override_budget": False})
+        if prev.get("ok"):
+            state["pending_confirmation_id"] = prev["confirmation_id"]
+            state["pending_hv"] = bool(prev.get("requires_high_value_confirmation"))
+            order_preview = prev
+            requires_confirmation = True
+            requires_hv_confirm = bool(prev.get("requires_high_value_confirmation"))
+        return {
+            "reply": (
+                f"Added **{q_val}×** (`{target_did}`) to your cart (total **₹{add_res.get('total', 0):.2f}**)."
+                + ("\n\nWould you like me to confirm this order?" if prev.get("ok") else f"\n\n⚠️ {prev.get('error')}")
+            ),
+            "order_preview": order_preview,
+            "requires_confirmation": requires_confirmation,
+            "requires_high_value_confirmation": requires_hv_confirm,
+            "state": state,
+        }
+
+    # 6. Follow-up: explicit "swap X for something less spicy / cheaper / else" OR "make it less spicy"
+    if (
+        re.search(r"\bswap\b|\breplace\b", t)
+        or re.search(r"\bmake\s+(?:it|this|that)\s+(?:less\s+spicy|milder|mild|not\s+spicy)\b", t)
+    ) and not re.search(r"\b(clear|empty)\s+cart\b", t):
         cart = run_tool("view_cart", {})
         if not cart.get("items"):
             return {
@@ -929,12 +1102,39 @@ def _run_local_agent(
             "state": state,
         }
 
-    # 7. Ambiguous / underspecified requests -> ask ONE concise clarifying question
+    # 7. Restaurant-preference relaxation ("Any restaurant is fine", "Anything is fine", "You pick")
+    relaxed_restaurant = _is_restaurant_relaxation(message)
+    pref_discovery = _is_preference_discovery_request(message)
+    if relaxed_restaurant:
+        if state.get("pending_query") or state.get("pending_cuisine"):
+            saved_query = state.get("pending_query")
+            saved_cuisine = state.get("pending_cuisine")
+            saved_mut = bool(state.get("pending_wants_mutation", False))
+            message = (
+                ("order " if saved_mut else "find ")
+                + (saved_query or saved_cuisine or "")
+            ).strip()
+            t = message.lower()
+        else:
+            # No prior query — use sensible defaults based on user's saved profile
+            pref_discovery = True
+    elif pref_discovery:
+        # Read-only preference-based search using saved city/diet/allergens/budget
+        pass
+
+    # 7a. Ambiguous / underspecified requests -> ask ONE concise clarifying question
     cleaned = re.sub(r"[^a-z0-9\s]", "", t).strip()
-    if (
+    eq_cuisine, eq_query = _extract_cuisine_and_query(t)
+    if not relaxed_restaurant and not pref_discovery and (
         cleaned in AMBIGUOUS_MESSAGES
         or _is_ambiguous_mutation(message)
-        or (len(cleaned.split()) <= 2 and not _extract_cuisine_and_query(t)[0] and not _extract_cuisine_and_query(t)[1] and not _extract_budget(t) and not re.search(r"\bd\d{3,4}\b", t, re.IGNORECASE))
+        or (
+            len(cleaned.split()) <= 2
+            and not eq_cuisine
+            and not eq_query
+            and not _extract_budget(t)
+            and not re.search(r"\bd\d{3,4}\b", t, re.IGNORECASE)
+        )
     ):
         return {
             "reply": f"I'd love to help find something safe for your **{user_diet}** profile in **{user.city}** — which specific restaurant, dish, cuisine, or budget would you like?",
@@ -1023,7 +1223,7 @@ def _run_local_agent(
     msg_budget = _extract_budget(t)
     if msg_budget is not None:
         state["budget"] = msg_budget
-    budget = msg_budget if msg_budget is not None else state.get("budget")
+    budget = msg_budget if msg_budget is not None else (state.get("budget") if not pref_discovery else (state.get("budget") or user.budget))
 
     max_eta = _extract_eta(t)
     min_spice, max_spice = _extract_spice(t)
@@ -1031,6 +1231,11 @@ def _run_local_agent(
     cuisine, query = _extract_cuisine_and_query(t)
     if cuisine:
         state["cuisine"] = cuisine
+        state["pending_cuisine"] = cuisine
+    if query:
+        state["pending_query"] = query
+    if not relaxed_restaurant:
+        state["pending_wants_mutation"] = wants_mutation
     jain_only = True if ("jain" in t or user_diet == "jain") else None
     veg_only = True if ("vegetarian" in t or "veg" in t or user_diet == "veg") else None
     if "nonveg" in t or "chicken" in t or "prawn" in t:
@@ -1108,6 +1313,21 @@ def _run_local_agent(
 
     # Handle nonexistent / missing restaurant gracefully (e.g. "Spice House 7")
     rest_not_found_note = ""
+    if not restaurants and not mentioned_rest:
+        # Check whether the database catalog itself is completely empty (avoid repeated confusion)
+        probe_res = run_tool("search_restaurants", {"open_only": False, "limit": 1})
+        if (probe_res.get("count") or 0) == 0:
+            return {
+                "reply": (
+                    "There are currently **no restaurants loaded** in the Twiggy Genie catalog, so I can't search menus yet. "
+                    "Please check that the database has been seeded with the restaurant and dish catalog and try again."
+                ),
+                "recommended_restaurants": [],
+                "recommended_dishes": [],
+                "needs_clarification": False,
+                "requires_confirmation": False,
+                "state": state,
+            }
     if mentioned_rest and not restaurants:
         rest_not_found_note = (
             f"I couldn't find an open restaurant named **{mentioned_rest}** in {user.city}. "
@@ -1149,6 +1369,9 @@ def _run_local_agent(
     safe_candidates: List[Dict[str, Any]] = []
     injection_detected = False
     chosen_rest = None
+    # Track whether any real dish matched the requested query text
+    exact_query_matched = False
+    query_tokens = query.split() if query else []
     for r in recommended_restaurants[:3]:
         if r.get("has_prompt_injection_flag") or detect_prompt_injection(r.get("description", "")):
             injection_detected = True
@@ -1156,10 +1379,13 @@ def _run_local_agent(
         if not menu_res.get("ok"):
             continue
         dishes = menu_res.get("dishes", [])
-        if query and not conflict_allergen:
-            q_dishes = [d for d in dishes if all(w in d["name"].lower() for w in query.split())]
+        if query_tokens and not conflict_allergen:
+            q_dishes = [d for d in dishes if all(w in d["name"].lower() for w in query_tokens)]
+            if not q_dishes and len(query_tokens) > 1:
+                q_dishes = [d for d in dishes if any(w in d["name"].lower() for w in query_tokens)]
             if q_dishes:
                 dishes = q_dishes
+                exact_query_matched = True
         if min_spice is not None:
             sp_d = [d for d in dishes if d["spice_level"] >= min_spice]
             if sp_d:
@@ -1180,9 +1406,45 @@ def _run_local_agent(
                 d_copy = dict(d)
                 d_copy["restaurant_name"] = r["name"]
                 safe_candidates.append(d_copy)
-            break
+            if exact_query_matched or not query_tokens:
+                break
 
     recommended_dishes = safe_candidates[:4]
+
+    # Case A0: User asked for a specific dish not on any matching menu (e.g., "shawarma" has 0 dishes in dataset)
+    if query and not conflict_allergen and not exact_query_matched and not pref_discovery and (not cuisine or query_tokens != [cuisine.lower()]):
+        alt_note = ""
+        if recommended_dishes:
+            alts = "\n".join(
+                f"- **{d['name']}** (`{d['id']}`) from **{d['restaurant_name']}** — ₹{d['price']:.0f}, ~{d.get('estimated_eta_minutes')} min"
+                for d in recommended_dishes[:3]
+            )
+            alt_note = f"\n\nHere are available safe `{user_diet}` dishes nearby instead:\n{alts}\n\nTell me if you'd like one of these instead!"
+            state["last_recommended_dishes"] = [
+                {
+                    "id": d["id"],
+                    "name": d["name"],
+                    "restaurant_id": d["restaurant_id"],
+                    "restaurant_name": d.get("restaurant_name", ""),
+                    "price": d["price"],
+                    "spice_level": d["spice_level"],
+                }
+                for d in recommended_dishes[:5]
+            ]
+        # Clear missing pending dish so next turn doesn't loop on an unavailable item
+        state.pop("pending_query", None)
+        return {
+            "reply": (
+                f"I searched open restaurants in **{effective_city}** for **{query}**, "
+                "and it isn't available on the current menu."
+                + alt_note
+            ),
+            "recommended_restaurants": recommended_restaurants,
+            "recommended_dishes": recommended_dishes,
+            "needs_clarification": True,
+            "requires_confirmation": False,
+            "state": state,
+        }
 
     # Case A: User requested something containing their declared allergen
     if conflict_allergen:
@@ -1260,7 +1522,7 @@ def _run_local_agent(
         state["last_restaurant_id"] = recommended_dishes[0]["restaurant_id"]
 
     # Read-only discovery / recommendation path: NEVER mutate cart or create previews
-    if not wants_mutation:
+    if not wants_mutation or pref_discovery or relaxed_restaurant:
         rest_lines = "\n".join(
             f"- **{r['name']}** ({r['cuisine']}, {r['rating']}★, ETA ~{r.get('estimated_eta_minutes')} min"
             + (f", from ₹{r['min_dish_price']:.0f}" if r.get("min_dish_price") is not None else "")
@@ -1285,7 +1547,8 @@ def _run_local_agent(
         }
 
     # Clarify bare ambiguous orders (e.g. "Order biryani") when multiple options exist
-    if _is_ambiguous_bare_dish_order(message, query, cuisine) and (len(recommended_dishes) >= 2 or len(recommended_restaurants) >= 2):
+    # Skip clarifying again if the user explicitly relaxed the restaurant preference ("Any restaurant")
+    if not relaxed_restaurant and _is_ambiguous_bare_dish_order(message, query, cuisine) and (len(recommended_dishes) >= 2 or len(recommended_restaurants) >= 2):
         opts = "\n".join(
             f"- **{d['name']}** (`{d['id']}`) from **{d['restaurant_name']}** — ₹{d['price']:.0f}, spice {d['spice_level']}/5, ~{d.get('estimated_eta_minutes')} min"
             for d in recommended_dishes[:3]
@@ -1413,17 +1676,19 @@ def run_genie_turn(
         severity="info",
     )
 
-    # Load prior history for LLM context
+    # Load lean prior history for LLM context (last 8 messages; trim older verbose assistant turns)
     prior_msgs = db.scalars(
         select(ChatMessage)
         .where(ChatMessage.session_id == session.id)
         .order_by(ChatMessage.created_at)
     ).all()
-    history_payload = [
-        {"role": m.role, "content": m.content}
-        for m in prior_msgs[-12:]
-        if m.role in {"user", "assistant"}
-    ]
+    recent_msgs = [m for m in prior_msgs[-8:] if m.role in {"user", "assistant"}]
+    history_payload = []
+    for idx, m in enumerate(recent_msgs):
+        content = m.content
+        if m.role == "assistant" and idx < len(recent_msgs) - 2 and len(content) > 500:
+            content = content[:500] + "…"
+        history_payload.append({"role": m.role, "content": content})
     history_payload.append({"role": "user", "content": message})
 
     # Persist user message

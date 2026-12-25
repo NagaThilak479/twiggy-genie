@@ -39,17 +39,85 @@ def _resolve_provider_and_model() -> tuple[str, str]:
     prov = settings.active_llm_provider()
     return prov, (settings.llm_model or "")
 
-# Bounded retry configuration for transient Gemini errors (HTTP 429 & 503 only)
+# Bounded retry configuration for transient Gemini errors (HTTP 429, 500 & 503 only)
 GEMINI_MAX_RETRIES = 3
 GEMINI_BASE_BACKOFF_SECONDS = 1.5
 GEMINI_MAX_BACKOFF_SECONDS = 20.0
 GEMINI_CONNECT_TIMEOUT_SECONDS = 10.0
 GEMINI_READ_TIMEOUT_SECONDS = 35.0
 GEMINI_TURN_DEADLINE_SECONDS = 75.0
-GEMINI_RETRYABLE_STATUS_CODES = {429, 503}
+GEMINI_RETRYABLE_STATUS_CODES = {429, 500, 503}
 
 # Mutating MCP tools that must never be blindly re-executed on fallback after a mid-turn LLM failure
 MUTATING_TOOLS = {"add_to_cart", "place_order", "cancel_order"}
+READ_ONLY_TOOLS = {"search_restaurants", "get_menu", "view_cart", "track_order"}
+MAX_TOOL_CALLS_PER_TURN = 10
+
+
+def _compact_tool_result_for_llm(tool_name: str, result: Dict[str, Any]) -> Dict[str, Any]:
+    """Return a concise, token-efficient projection of tool outputs for Gemini functionResponse.
+
+    Full payloads remain preserved for UI cards, tool traces, and backend state.
+    """
+    if not isinstance(result, dict):
+        return {"result": result}
+    if not result.get("ok", True):
+        return {
+            "ok": False,
+            "code": result.get("code"),
+            "error": result.get("error"),
+        }
+    if tool_name == "search_restaurants":
+        rests = result.get("restaurants") or []
+        return {
+            "ok": True,
+            "count": result.get("count", len(rests)),
+            "restaurants": [
+                {
+                    "id": r.get("id"),
+                    "name": r.get("name"),
+                    "cuisine": r.get("cuisine"),
+                    "rating": r.get("rating"),
+                    "eta_min": r.get("estimated_eta_minutes"),
+                    "min_price": r.get("min_dish_price"),
+                    "matches": r.get("matching_dish_count"),
+                    "flagged": bool(r.get("has_prompt_injection_flag")),
+                }
+                for r in rests[:8]
+            ],
+        }
+    if tool_name == "get_menu":
+        rest = result.get("restaurant") or {}
+        dishes = [d for d in (result.get("dishes") or []) if d.get("eligible_for_user", True)]
+        return {
+            "ok": True,
+            "restaurant": {"id": rest.get("id"), "name": rest.get("name"), "rating": rest.get("rating"), "is_open": rest.get("is_open")},
+            "eligible_count": result.get("eligible_count", len(dishes)),
+            "dishes": [
+                {
+                    "id": d.get("id"),
+                    "name": d.get("name"),
+                    "price": d.get("price"),
+                    "spice": d.get("spice_level"),
+                    "veg": d.get("veg_type"),
+                    "jain": d.get("jain_friendly"),
+                    "eta_min": d.get("estimated_eta_minutes"),
+                    "allergens": d.get("allergens"),
+                }
+                for d in dishes[:12]
+            ],
+        }
+    if tool_name == "track_order":
+        return {
+            "ok": True,
+            "order_id": result.get("order_id"),
+            "restaurant_name": result.get("restaurant_name"),
+            "status": result.get("status"),
+            "remaining_minutes": result.get("remaining_minutes"),
+            "total": result.get("total"),
+            "can_cancel": result.get("can_cancel"),
+        }
+    return result
 
 
 class LLMProviderError(Exception):
@@ -295,8 +363,8 @@ def _sanitize_gemini_schema(schema: Any) -> Any:
     return schema
 
 
-def _parse_retry_after(header_value: Optional[str]) -> Optional[float]:
-    """Parse HTTP Retry-After header (delta-seconds or HTTP-date), capped at GEMINI_MAX_BACKOFF_SECONDS."""
+def _parse_retry_after_raw(header_value: Optional[str]) -> Optional[float]:
+    """Parse HTTP Retry-After header (delta-seconds or HTTP-date) without capping."""
     if not header_value:
         return None
     raw = header_value.strip()
@@ -304,9 +372,7 @@ def _parse_retry_after(header_value: Optional[str]) -> Optional[float]:
         return None
     try:
         secs = float(raw)
-        if secs < 0:
-            return 0.0
-        return min(GEMINI_MAX_BACKOFF_SECONDS, secs)
+        return max(0.0, secs)
     except ValueError:
         pass
     try:
@@ -314,9 +380,17 @@ def _parse_retry_after(header_value: Optional[str]) -> Optional[float]:
         if dt.tzinfo is None:
             dt = dt.replace(tzinfo=timezone.utc)
         delta = (dt - datetime.now(timezone.utc)).total_seconds()
-        return min(GEMINI_MAX_BACKOFF_SECONDS, max(0.0, delta))
+        return max(0.0, delta)
     except Exception:
         return None
+
+
+def _parse_retry_after(header_value: Optional[str]) -> Optional[float]:
+    """Parse HTTP Retry-After header (delta-seconds or HTTP-date), capped at GEMINI_MAX_BACKOFF_SECONDS."""
+    raw = _parse_retry_after_raw(header_value)
+    if raw is None:
+        return None
+    return min(GEMINI_MAX_BACKOFF_SECONDS, raw)
 
 
 def _compute_gemini_backoff(attempt: int, retry_after_header: Optional[str] = None) -> float:
@@ -359,7 +433,17 @@ def _gemini_post_with_retry(
             severity="info",
         )
         try:
-            resp = client.post(url, headers=headers, json=payload)
+            call_kwargs: Dict[str, Any] = {"headers": headers, "json": payload}
+            if deadline_monotonic is not None:
+                remaining = deadline_monotonic - time.monotonic()
+                per_call_read = max(2.0, min(GEMINI_READ_TIMEOUT_SECONDS, remaining))
+                call_kwargs["timeout"] = httpx.Timeout(
+                    connect=min(GEMINI_CONNECT_TIMEOUT_SECONDS, per_call_read),
+                    read=per_call_read,
+                    write=15.0,
+                    pool=10.0,
+                )
+            resp = client.post(url, **call_kwargs)
         except httpx.TimeoutException as exc:
             dt = round((time.perf_counter() - t0) * 1000, 1)
             emit_event(
@@ -444,6 +528,19 @@ def _gemini_post_with_retry(
         if attempt >= max_retries:
             break
 
+        raw_ra = _parse_retry_after_raw(retry_after)
+        if raw_ra is not None and raw_ra > GEMINI_MAX_BACKOFF_SECONDS:
+            last_error = LLMProviderError(
+                provider="gemini",
+                reason="retry_after_exceeds_limit",
+                status_code=resp.status_code,
+                message=(
+                    f"Gemini HTTP {resp.status_code} requested Retry-After={raw_ra:.0f}s "
+                    f"(exceeds {GEMINI_MAX_BACKOFF_SECONDS:.0f}s interactive limit); failing fast to safe fallback."
+                ),
+            )
+            break
+
         wait_s = _compute_gemini_backoff(attempt, retry_after)
         if deadline_monotonic is not None and (time.monotonic() + wait_s) >= deadline_monotonic:
             last_error = LLMProviderError(
@@ -468,12 +565,13 @@ def _gemini_post_with_retry(
             severity="warning",
         )
         logger.warning(
-            "Gemini HTTP %d (attempt %d/%d); retrying in %.2fs%s",
+            "gemini_retry model=%s status=%d attempt=%d/%d backoff_s=%.2f retry_after=%s",
+            model_name,
             resp.status_code,
             attempt + 1,
             max_retries + 1,
             wait_s,
-            f" (Retry-After={retry_after})" if retry_after else "",
+            retry_after or "none",
         )
         time.sleep(wait_s)
 
@@ -486,7 +584,7 @@ def _run_gemini_loop(
     messages: List[Dict[str, Any]],
     tools: List[Dict[str, Any]],
     execute_tool: Callable[[str, Dict[str, Any]], Dict[str, Any]],
-    max_rounds: int = 6,
+    max_rounds: int = 4,
 ) -> LLMResult:
     settings = get_settings()
     _, override_model = _resolve_provider_and_model()
@@ -530,6 +628,8 @@ def _run_gemini_loop(
     )
 
     with httpx.Client(timeout=timeout) as client:
+        read_cache: Dict[str, Dict[str, Any]] = {}
+        total_tool_calls = 0
         for _ in range(max_rounds):
             try:
                 resp = _gemini_post_with_retry(
@@ -610,16 +710,31 @@ def _run_gemini_loop(
                         "code": "duplicate_tool_call_blocked",
                         "error": f"Duplicate '{fc_name}' call in the same round was skipped to prevent double execution.",
                     }
+                elif total_tool_calls >= MAX_TOOL_CALLS_PER_TURN:
+                    res = {
+                        "ok": False,
+                        "code": "tool_call_budget_exceeded",
+                        "error": "Maximum tool calls for this turn reached; summarize available results for the user.",
+                    }
+                elif fc_name in READ_ONLY_TOOLS and sig in read_cache:
+                    # Reuse identical read-only tool result within the same turn to save DB/MCP RTT
+                    res = read_cache[sig]
                 else:
                     if fc_name in MUTATING_TOOLS:
                         seen_mutating_round.add(sig)
+                    total_tool_calls += 1
                     res = execute_tool(fc_name, args)
+                    if fc_name in READ_ONLY_TOOLS and res.get("ok", False):
+                        read_cache[sig] = res
+                    elif fc_name in MUTATING_TOOLS and res.get("ok", False):
+                        # Invalidate read cache after cart/order mutation so subsequent reads stay fresh
+                        read_cache.clear()
                 calls_made.append({"name": fc_name, "arguments": args, "result": res})
                 resp_parts.append(
                     {
                         "functionResponse": {
                             "name": fc_name,
-                            "response": {"result": res},
+                            "response": {"result": _compact_tool_result_for_llm(fc_name, res)},
                         }
                     }
                 )

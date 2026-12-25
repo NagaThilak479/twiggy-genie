@@ -421,7 +421,7 @@ export default function App() {
             <div className="leading-tight">
               <div className="font-display font-bold text-[15px] text-[#14151A]">Twiggy Genie</div>
               <div className="text-[10px] font-medium text-[#8B91A1] hidden sm:block">
-                AI Food Ordering · MCP
+                AI Food Ordering
               </div>
             </div>
           </button>
@@ -546,7 +546,7 @@ export default function App() {
                       {user.allergens.length > 0
                         ? ` and blocks ${user.allergens.join(', ')}`
                         : ''}{' '}
-                      through authenticated MCP tools.
+                      with your saved dietary and budget preferences.
                     </p>
 
                     <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full">
@@ -582,7 +582,7 @@ export default function App() {
                               Genie
                               {m.provider && (
                                 <span className="font-normal text-[#9CA3AF]">
-                                  · {m.provider} {m.latency_ms ? `(${m.latency_ms}ms)` : ''}
+                                  · {m.provider.startsWith('gemini') ? 'AI Assistant' : 'Quick Assistant'}
                                 </span>
                               )}
                             </div>

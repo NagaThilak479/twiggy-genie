@@ -82,6 +82,10 @@ class Restaurant(Base):
 
     dishes: Mapped[List["Dish"]] = relationship(back_populates="restaurant", cascade="all, delete-orphan")
 
+    __table_args__ = (
+        Index("ix_restaurants_city_open_rating", "city", "is_open", "rating"),
+    )
+
 
 class Dish(Base):
     __tablename__ = "dishes"
@@ -105,6 +109,7 @@ class Dish(Base):
 
     __table_args__ = (
         Index("ix_dishes_rest_price", "restaurant_id", "price"),
+        Index("ix_dishes_rest_veg_price", "restaurant_id", "veg_type", "price"),
     )
 
 

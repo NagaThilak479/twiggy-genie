@@ -21,11 +21,11 @@ export const ToolTracePanel: React.FC<Props> = ({ traces }) => {
         <span className="inline-flex items-center gap-1.5">
           <Terminal className="h-3 w-3 text-[#FF5A1F]" />
           <span>
-            {traces.length} MCP tool call{traces.length > 1 ? 's' : ''}
+            {traces.length} step{traces.length > 1 ? 's' : ''}
           </span>
           <span className="text-[#9CA3AF]">·</span>
           <span className="text-[#6B7280] truncate max-w-[260px]">
-            {traces.map((t) => t.tool).join(' → ')}
+            {traces.map((t) => t.tool.replace(/_/g, ' ')).join(' → ')}
           </span>
         </span>
         {open ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}

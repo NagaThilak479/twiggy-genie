@@ -15,8 +15,11 @@ from __future__ import annotations
 
 import contextvars
 import json
+import logging
 import time
 from typing import Any, Callable, Dict, List, Optional
+
+logger = logging.getLogger(__name__)
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
@@ -124,9 +127,10 @@ def _with_authenticated_user(
                 )
             return err_res
         except Exception as exc:
+            logger.exception("Unexpected error in MCP tool '%s': %s", tool_name, type(exc).__name__)
             err_res = {
                 "ok": False,
-                "error": f"Unexpected server error: {str(exc)}",
+                "error": "An unexpected internal error occurred. Please try again.",
                 "code": "internal_error",
             }
             if tool_name:

@@ -100,17 +100,16 @@ export const AuthModal: React.FC<Props> = ({ onAuthenticated, onBack, notice }) 
               Order with natural language. Protected by real backend guardrails.
             </h2>
             <p className="text-sm text-white/70 mt-3 leading-relaxed">
-              Every request runs through our authenticated MCP Server (<code className="text-[#FF8A5C]">/mcp</code>)
-              with strict diet, allergen, budget, and single-use confirmation enforcement.
+              Every order is protected by real backend safety checks for your diet, allergens, budget, and single-use confirmation before anything is placed.
             </p>
           </div>
 
           <div className="relative z-10 space-y-3 mt-10">
             {[
               '120 restaurants & 3,000 dishes across 6 Indian cities',
-              '8 authenticated Streamable HTTP MCP tools',
+              'Live cart updates & interactive delivery tracking',
               'Hard-enforced veg, Jain, eggetarian & allergen safety',
-              'Cryptographic confirmation IDs & ₹2,000 high-value gate',
+              'Single-use order confirmation & ₹2,000 high-value gate',
             ].map((item) => (
               <div key={item} className="flex items-start gap-2.5 text-xs text-white/80">
                 <ShieldCheck className="h-4 w-4 text-[#FF7A45] shrink-0 mt-0.5" />
@@ -148,8 +147,7 @@ export const AuthModal: React.FC<Props> = ({ onAuthenticated, onBack, notice }) 
           <form onSubmit={handleSubmit} className="space-y-4">
             {mode === 'demo' && (
               <p className="text-xs text-[#646978] bg-[#FFF2EC] border border-[#FFD9CA] rounded-xl p-3">
-                Uses <code className="font-semibold text-[#E04610]">POST /api/eval/token</code> to provision a fresh
-                isolated user profile with your chosen safety rules — great for live testing and demos.
+                Creates a quick demo profile with your chosen dietary preferences, allergies, and budget — no password required.
               </p>
             )}
 

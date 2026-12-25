@@ -191,8 +191,8 @@ const SAFETY_FEATURES = [
   },
   {
     icon: Terminal,
-    title: '8 Authenticated MCP Tools',
-    desc: 'Connect external assistants or use Genie via the exact same Streamable HTTP /mcp commerce layer with full live observability.',
+    title: 'Smart AI Ordering',
+    desc: 'Search menus, customize your cart, preview totals, and track deliveries in one natural conversation.',
   },
 ];
 
@@ -327,7 +327,7 @@ export const LandingPage: React.FC<Props> = ({
           }
           footer={
             <div className="flex flex-wrap items-center justify-center gap-2 text-xs font-medium text-[#6C655D]">
-              {['120 restaurants', '3,000 dishes', '6 Indian cities', '8 authenticated MCP tools'].map((item) => (
+              {['120 restaurants', '3,000 dishes', '6 Indian cities', 'Live order tracking'].map((item) => (
                 <span
                   key={item}
                   className="rounded-full bg-white/75 border border-[#E6DDD0] px-3 py-1"

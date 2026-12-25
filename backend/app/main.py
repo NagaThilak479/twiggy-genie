@@ -171,11 +171,27 @@ def create_app() -> FastAPI:
             "docs": "/docs",
         }
 
+    _health_cache: dict = {"ts": 0.0, "restaurants": 0, "dishes": 0}
+    HEALTH_CACHE_TTL_SECONDS = 30.0
+
     @app.get("/health", tags=["system"])
     def health():
-        with SessionLocal() as db:
-            rest_count = db.scalar(select(func.count(Restaurant.id))) or 0
-            dish_count = db.scalar(select(func.count(Dish.id))) or 0
+        import time as _time
+
+        now = _time.monotonic()
+        if now - _health_cache["ts"] < HEALTH_CACHE_TTL_SECONDS and _health_cache["ts"] > 0:
+            rest_count = _health_cache["restaurants"]
+            dish_count = _health_cache["dishes"]
+        else:
+            with SessionLocal() as db:
+                # Single round-trip scalar subquery count (reduces cross-region DB RTT)
+                r_sub = select(func.count(Restaurant.id)).scalar_subquery()
+                d_sub = select(func.count(Dish.id)).scalar_subquery()
+                row = db.execute(select(r_sub, d_sub)).one()
+                rest_count, dish_count = int(row[0] or 0), int(row[1] or 0)
+            _health_cache["ts"] = now
+            _health_cache["restaurants"] = rest_count
+            _health_cache["dishes"] = dish_count
         return {
             "status": "ok",
             "service": settings.app_name,

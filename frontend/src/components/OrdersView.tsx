@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Bike,
   CheckCircle2,
   Clock,
   FastForward,
@@ -12,6 +13,15 @@ import type { Order } from '../types';
 import { api } from '../services/api';
 
 const LIFECYCLE = ['PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED'];
+
+const STAGE_HEADLINE: Record<string, string> = {
+  PLACED: 'Order received',
+  ACCEPTED: 'Kitchen confirmed your order',
+  PREPARING: 'Preparing your order',
+  OUT_FOR_DELIVERY: 'On the way to you',
+  DELIVERED: 'Delivered — enjoy your meal!',
+  CANCELLED: 'Order cancelled',
+};
 
 interface OrdersViewProps {
   onTrackOrder: (orderId: string) => void;
@@ -104,7 +114,39 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ onTrackOrder }) => {
               const canAdvance = !isCancelled && o.status !== 'DELIVERED';
 
               return (
-                <div key={o.id} className="rounded-2xl bg-white border border-[#E7E9EE] p-5 space-y-4">
+                <div key={o.id} className="rounded-2xl bg-white border border-[#E7E9EE] overflow-hidden shadow-2xs space-y-0">
+                  {/* Bold Swiggy-style ETA Banner for active orders */}
+                  {!isCancelled && o.status !== 'DELIVERED' && (
+                    <div className="bg-[#14151A] text-white px-5 py-3 flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5">
+                        <span className="h-8 w-8 rounded-xl bg-[#FF5A1F] flex items-center justify-center shrink-0">
+                          {o.status === 'OUT_FOR_DELIVERY' ? (
+                            <Bike className="h-4 w-4 text-white" />
+                          ) : (
+                            <Clock className="h-4 w-4 text-white" />
+                          )}
+                        </span>
+                        <div className="leading-tight">
+                          <div className="font-display font-bold text-sm">
+                            {STAGE_HEADLINE[o.status] || o.status.replace(/_/g, ' ')} · ~{o.eta_minutes} mins
+                          </div>
+                          <div className="text-[11px] text-white/65">
+                            {o.restaurant_name} · {o.distance_km} km away
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onTrackOrder(o.id)}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-[#FF5A1F] hover:bg-[#E04610] text-white px-3.5 py-1.5 text-[11px] font-bold shadow-xs cursor-pointer transition"
+                      >
+                        <Navigation className="h-3 w-3" />
+                        Live Map
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="p-5 space-y-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <div className="flex items-center gap-2">
@@ -224,6 +266,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ onTrackOrder }) => {
                         </div>
                       ))}
                     </div>
+                  </div>
                   </div>
                 </div>
               );

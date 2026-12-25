@@ -509,7 +509,7 @@ export function DishOrbitCarousel({
           {onPlay ? (
             <button type="button" className="dsh-btn" onClick={() => dish && onPlay(dish, index)}>{Icon.play}Play video</button>
           ) : (
-            <span className="dsh-btn" aria-disabled="true" style={{ opacity: 0.42, cursor: "not-allowed" }} title="No video available for this dish">{Icon.play}Video unavailable</span>
+            <button type="button" className="dsh-btn" onClick={() => onMenu?.()}>{Icon.menu}Explore menu</button>
           )}
           <button type="button" className="dsh-btn" onClick={() => dish && onOrder?.(dish, index)}>{Icon.order}Order food</button>
         </div>

@@ -29,7 +29,14 @@ import type {
   ToolTraceItem,
   UserProfile,
 } from './types';
-import { api, fetchAgentSuggestions, getStoredToken, setStoredToken, streamGenieChat } from './services/api';
+import {
+  api,
+  fetchAgentSuggestions,
+  getStoredToken,
+  setStoredToken,
+  streamGenieChat,
+  subscribeTrackingSSE,
+} from './services/api';
 import type { AgentSuggestions } from './services/api';
 import { AuthModal } from './components/AuthModal';
 import { ProfileModal } from './components/ProfileModal';
@@ -142,6 +149,7 @@ export default function App() {
   const [tab, setTab] = useState<Tab>(readInitialTab);
   const [pendingTab, setPendingTab] = useState<Tab>('genie');
   const [exploreCuisine, setExploreCuisine] = useState<string | undefined>(undefined);
+  const [exploreCity, setExploreCity] = useState<string | undefined>(undefined);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [contextSuggestions, setContextSuggestions] = useState<AgentSuggestions | null>(null);
   const [voiceReplies, setVoiceReplies] = useState(false);
@@ -240,6 +248,64 @@ export default function App() {
   const [sending, setSending] = useState(false);
   const [activeOrderBanner, setActiveOrderBanner] = useState<string | null>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
+  const seenOrderStatusesRef = useRef<Set<string>>(new Set());
+
+  // G3: Push live SSE order status transitions as compact milestone messages into Genie chat
+  useEffect(() => {
+    if (!user || !activeOrderBanner) return;
+    const orderId = activeOrderBanner;
+    const MILESTONE_COPY: Record<string, string> = {
+      ACCEPTED: 'Restaurant confirmed your order',
+      PREPARING: 'Kitchen is now preparing your food',
+      OUT_FOR_DELIVERY: 'Delivery partner picked up your order and is on the way',
+      DELIVERED: 'Order delivered — enjoy your meal!',
+      CANCELLED: 'Order was cancelled',
+    };
+
+    let cancelled = false;
+    let unsubscribe: (() => void) | null = null;
+    unsubscribe = subscribeTrackingSSE(
+      orderId,
+      0,
+      (ev) => {
+        if (cancelled) return;
+        const key = `${ev.order_id}:${ev.order_status}`;
+        if (!seenOrderStatusesRef.current.has(key)) {
+          seenOrderStatusesRef.current.add(key);
+
+          const copy = MILESTONE_COPY[ev.order_status];
+          if (copy) {
+            const sourceNote = ev.source === 'DEMO_SIMULATION' ? ' (DEMO SIMULATION)' : '';
+            const etaNote =
+              ev.order_status !== 'DELIVERED' && ev.order_status !== 'CANCELLED'
+                ? ` · ETA ~${ev.eta_minutes} min (${ev.remaining_distance_km.toFixed(1)} km left)`
+                : '';
+
+            setMessages((prev) => [
+              ...prev,
+              {
+                id: `status-${ev.order_id}-${ev.order_status}-${Date.now()}`,
+                role: 'assistant',
+                content: `**Order update (${ev.order_id})${sourceNote}:** ${copy}${etaNote}.`,
+              },
+            ]);
+          }
+        }
+        if (ev.order_status === 'DELIVERED' || ev.order_status === 'CANCELLED') {
+          cancelled = true;
+          unsubscribe?.();
+        }
+      },
+      () => {
+        // SSE connection state handled quietly in chat; full indicator lives on Track Order view
+      }
+    );
+
+    return () => {
+      cancelled = true;
+      unsubscribe?.();
+    };
+  }, [user?.id, activeOrderBanner]);
 
   useEffect(() => {
     const token = getStoredToken();
@@ -314,8 +380,9 @@ export default function App() {
     }
   };
 
-  const handleExploreRestaurants = (cuisine?: string) => {
+  const handleExploreRestaurants = (cuisine?: string, city?: string) => {
     if (cuisine) setExploreCuisine(cuisine);
+    if (city) setExploreCity(city);
     if (user) {
       setAuthNotice(null);
       navigateTo('app', 'explore');
@@ -338,6 +405,7 @@ export default function App() {
     setSessionId(null);
     setPreview(null);
     setActiveOrderBanner(null);
+    seenOrderStatusesRef.current.clear();
     setAuthNotice(null);
     await refreshCart();
     navigateTo('app', pendingTab);
@@ -355,6 +423,8 @@ export default function App() {
     setPreview(null);
     setMessages([]);
     setSessionId(null);
+    setActiveOrderBanner(null);
+    seenOrderStatusesRef.current.clear();
     setAuthNotice(null);
     navigateTo('landing');
   };
@@ -983,7 +1053,12 @@ export default function App() {
         {tab === 'explore' && (
           <div className="h-full grid grid-cols-1 lg:grid-cols-12">
             <div className="lg:col-span-8 h-full min-h-0">
-              <ExploreView user={user} onAddToCart={handleAddToCart} initialCuisine={exploreCuisine} />
+              <ExploreView
+                user={user}
+                onAddToCart={handleAddToCart}
+                initialCuisine={exploreCuisine}
+                initialCity={exploreCity}
+              />
             </div>
             <div className="hidden lg:block lg:col-span-4 h-full min-h-0">
               <CartPanel

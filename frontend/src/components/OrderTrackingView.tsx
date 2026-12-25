@@ -336,6 +336,26 @@ export const OrderTrackingView: React.FC<Props> = ({ orderId, onBack }) => {
   const isLiveGps = snapshot.source_mode === 'LIVE_GPS';
   const isDemo = snapshot.source_mode === 'DEMO_SIMULATION';
 
+  const FIVE_STAGES = [
+    { key: 'PLACED', label: 'Placed' },
+    { key: 'ACCEPTED', label: 'Accepted' },
+    { key: 'PREPARING', label: 'Preparing' },
+    { key: 'OUT_FOR_DELIVERY', label: 'On the way' },
+    { key: 'DELIVERED', label: 'Delivered' },
+  ];
+  const fiveStageIdx = FIVE_STAGES.findIndex((s) => s.key === snapshot.order_status);
+  const bannerHeadline = isCancelled
+    ? 'Order cancelled'
+    : isDelivered
+    ? 'Delivered — enjoy your meal!'
+    : snapshot.order_status === 'OUT_FOR_DELIVERY'
+    ? `On the way · ~${snapshot.eta_minutes} mins`
+    : snapshot.order_status === 'PREPARING'
+    ? `Preparing your order · ~${snapshot.eta_minutes} mins`
+    : snapshot.order_status === 'ACCEPTED'
+    ? `Kitchen confirmed · ~${snapshot.eta_minutes} mins`
+    : `Order placed · ~${snapshot.eta_minutes} mins`;
+
   return (
     <div className="h-full overflow-y-auto bg-[#FAF6F0]">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-5 sm:py-6 space-y-5">
@@ -438,42 +458,80 @@ export const OrderTrackingView: React.FC<Props> = ({ orderId, onBack }) => {
           {/* Left: Interactive Leaflet Map & ETA strip */}
           <div className="lg:col-span-7 space-y-4">
             <div className="rounded-3xl overflow-hidden bg-white border border-[#E5DDD2] shadow-sm">
-              {/* ETA Hero Banner */}
-              <div className="px-5 py-4 bg-[#14151A] text-white flex flex-wrap items-center justify-between gap-4">
-                <div className="flex items-center gap-3.5">
-                  <div className="h-12 w-12 rounded-2xl bg-[#FF5A1F] flex items-center justify-center shrink-0">
-                    {isDelivered ? (
-                      <CheckCircle2 className="h-6 w-6 text-white" />
-                    ) : isCancelled ? (
-                      <XCircle className="h-6 w-6 text-white" />
-                    ) : (
-                      <Clock className="h-6 w-6 text-white" />
-                    )}
-                  </div>
-                  <div>
-                    <div className="text-[11px] uppercase tracking-wider text-white/65 font-semibold">
-                      {isCancelled ? 'Status' : isDelivered ? 'Completed' : 'Estimated Arrival'}
+              {/* ETA Hero Banner (Swiggy-style) */}
+              <div className="px-5 py-4 bg-[#14151A] text-white space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex items-center gap-3.5">
+                    <div className="h-12 w-12 rounded-2xl bg-[#FF5A1F] flex items-center justify-center shrink-0 shadow-md shadow-[#FF5A1F]/25">
+                      {isDelivered ? (
+                        <CheckCircle2 className="h-6 w-6 text-white" />
+                      ) : isCancelled ? (
+                        <XCircle className="h-6 w-6 text-white" />
+                      ) : snapshot.order_status === 'OUT_FOR_DELIVERY' ? (
+                        <Bike className="h-6 w-6 text-white" />
+                      ) : (
+                        <Clock className="h-6 w-6 text-white" />
+                      )}
                     </div>
-                    <div className="font-display text-2xl font-bold leading-tight">
-                      {isCancelled
-                        ? 'Cancelled'
-                        : isDelivered
-                        ? 'Delivered!'
-                        : `${snapshot.eta_minutes} min`}
+                    <div>
+                      <div className="text-[11px] uppercase tracking-wider text-[#FF8A5C] font-bold">
+                        {isCancelled
+                          ? 'Cancelled'
+                          : isDelivered
+                          ? 'Completed'
+                          : isLiveGps
+                          ? 'Live Delivery ETA'
+                          : isDemo
+                          ? 'Demo Simulation ETA'
+                          : 'Estimated Arrival'}
+                      </div>
+                      <div className="font-display text-xl sm:text-2xl font-extrabold leading-tight tracking-tight">
+                        {bannerHeadline}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-5 text-xs">
+                    <div>
+                      <div className="text-white/55 text-[10px] uppercase tracking-wide">Remaining</div>
+                      <div className="font-bold text-sm tabular-nums">{snapshot.remaining_distance_km.toFixed(2)} km</div>
+                    </div>
+                    <div>
+                      <div className="text-white/55 text-[10px] uppercase tracking-wide">Total Route</div>
+                      <div className="font-bold text-sm tabular-nums">{snapshot.total_distance_km.toFixed(2)} km</div>
                     </div>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-5 text-xs">
-                  <div>
-                    <div className="text-white/55 text-[10px] uppercase tracking-wide">Remaining</div>
-                    <div className="font-bold text-sm">{snapshot.remaining_distance_km.toFixed(2)} km</div>
+                {/* 5-Stage Progress Bar */}
+                {!isCancelled && (
+                  <div className="grid grid-cols-5 gap-1.5" aria-label="Order lifecycle progress">
+                    {FIVE_STAGES.map((stage, i) => {
+                      const active = fiveStageIdx >= 0 && i <= fiveStageIdx;
+                      const current = fiveStageIdx === i;
+                      return (
+                        <div key={stage.key} className="space-y-1">
+                          <div
+                            className={`h-1.5 rounded-full transition-colors ${
+                              active
+                                ? current
+                                  ? 'bg-[#FF5A1F]'
+                                  : 'bg-emerald-400'
+                                : 'bg-white/15'
+                            }`}
+                          />
+                          <div
+                            className={`text-[10px] font-semibold truncate ${
+                              active ? 'text-white' : 'text-white/40'
+                            }`}
+                          >
+                            {stage.label}
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
-                  <div>
-                    <div className="text-white/55 text-[10px] uppercase tracking-wide">Total Route</div>
-                    <div className="font-bold text-sm">{snapshot.total_distance_km.toFixed(2)} km</div>
-                  </div>
-                </div>
+                )}
               </div>
 
               {/* Route Progress Bar */}
@@ -550,28 +608,51 @@ export const OrderTrackingView: React.FC<Props> = ({ orderId, onBack }) => {
             </div>
 
             {/* Partner Info Card */}
-            <div className="rounded-3xl bg-white border border-[#E5DDD2] p-5 flex items-center justify-between gap-4">
+            <div className="rounded-3xl bg-white border border-[#E5DDD2] p-5 flex flex-wrap items-center justify-between gap-4 shadow-2xs">
               <div className="flex items-center gap-3.5">
-                <div className="h-12 w-12 rounded-2xl bg-[#FFF2EC] border border-[#FFD8C7] flex items-center justify-center shrink-0">
+                <div className="relative h-12 w-12 rounded-2xl bg-[#FFF2EC] border border-[#FFD8C7] flex items-center justify-center shrink-0">
                   <Bike className="h-6 w-6 text-[#FF5A1F]" />
+                  {snapshot.partner_id && (
+                    <span
+                      className={`absolute -bottom-1 -right-1 h-3.5 w-3.5 rounded-full border-2 border-white ${
+                        isLiveGps ? 'bg-emerald-500' : 'bg-amber-400'
+                      }`}
+                    />
+                  )}
                 </div>
                 <div>
-                  <div className="font-display font-bold text-sm text-[#14151A]">
-                    {snapshot.partner_name || 'Assigning delivery partner...'}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-display font-bold text-sm text-[#14151A]">
+                      {snapshot.partner_name || 'Assigning delivery partner...'}
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        isLiveGps
+                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                          : isDemo
+                          ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                          : 'bg-[#FAF6F0] text-[#646978] border border-[#E5DDD2]'
+                      }`}
+                    >
+                      {isLiveGps ? 'Live GPS' : isDemo ? 'Demo Courier' : 'Pending'}
+                    </span>
                   </div>
                   <div className="text-xs text-[#646978] mt-0.5">
                     {snapshot.courier_location
                       ? isLiveGps
                         ? `Live GPS ping · ${snapshot.courier_location.lat.toFixed(4)}, ${snapshot.courier_location.lng.toFixed(4)}`
-                        : `Simulated coord · ${snapshot.courier_location.lat.toFixed(4)}, ${snapshot.courier_location.lng.toFixed(4)}`
-                      : 'Waiting for first location ping'}
+                        : `Simulated route coord · ${snapshot.courier_location.lat.toFixed(4)}, ${snapshot.courier_location.lng.toFixed(4)}`
+                      : 'Waiting for first location update'}
                   </div>
                 </div>
               </div>
               {snapshot.partner_id && (
-                <span className="font-mono text-[10px] font-semibold bg-[#FAF6F0] border border-[#E5DDD2] px-2.5 py-1 rounded-full text-[#5A5E6C] whitespace-nowrap shrink-0">
-                  {snapshot.partner_id}
-                </span>
+                <div className="text-right shrink-0">
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-[#8B91A1]">Partner ID</div>
+                  <span className="font-mono text-[11px] font-bold bg-[#FAF6F0] border border-[#E5DDD2] px-2.5 py-1 rounded-full text-[#14151A] whitespace-nowrap inline-block mt-0.5">
+                    {snapshot.partner_id}
+                  </span>
+                </div>
               )}
             </div>
           </div>
@@ -692,30 +773,8 @@ export const OrderTrackingView: React.FC<Props> = ({ orderId, onBack }) => {
                 </button>
               )}
             </div>
-            <button
-              type="button"
-              onClick={() => loadSnapshot()}
-              className="inline-flex items-center gap-1.5 rounded-full bg-white border border-[#E5DDD2] hover:border-[#FF5A1F] px-3 py-1.5 text-[10px] font-semibold text-[#252833] cursor-pointer transition"
-              title="Refresh tracking snapshot"
-            >
-              <RefreshCw className="h-3 w-3" />
-              Refresh
-            </button>
           </div>
         </div>
-
-        {/* Explicit Demo Simulation Banner */}
-        {isDemo && (
-          <div className="rounded-2xl bg-amber-50 border border-amber-300 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950">
-            <span className="inline-flex items-center gap-2 font-semibold">
-              <FlaskConical className="h-4 w-4 text-amber-700 shrink-0" />
-              DEMO SIMULATION active — courier position is generated along a route for demonstration, not live device GPS.
-            </span>
-            <span className="font-mono text-[11px] font-bold text-amber-800">
-              {Math.round(snapshot.progress * 100)}% route complete
-            </span>
-          </div>
-        )}
       </div>
     </div>
   );

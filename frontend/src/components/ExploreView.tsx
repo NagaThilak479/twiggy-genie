@@ -1,12 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import {
   Clock,
+  IndianRupee,
+  Leaf,
   Plus,
   Search,
   ShieldAlert,
   Star,
   Store,
   ArrowLeft,
+  X,
 } from 'lucide-react';
 import type { Dish, MenuResponse, Restaurant, UserProfile } from '../types';
 import { api } from '../services/api';
@@ -29,14 +32,21 @@ interface Props {
   user: UserProfile;
   onAddToCart: (dish: Dish) => Promise<void>;
   initialCuisine?: string;
+  initialCity?: string;
 }
 
-export const ExploreView: React.FC<Props> = ({ user, onAddToCart, initialCuisine }) => {
-  const [city, setCity] = useState(user.city || 'Bengaluru');
+export const ExploreView: React.FC<Props> = ({ user, onAddToCart, initialCuisine, initialCity }) => {
+  const [city, setCity] = useState(
+    initialCity && CITIES.includes(initialCity) ? initialCity : user.city || 'Bengaluru'
+  );
   const [cuisine, setCuisine] = useState(initialCuisine && CUISINES.includes(initialCuisine) ? initialCuisine : 'All');
   const [query, setQuery] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
   const [openOnly, setOpenOnly] = useState(false);
+  const [quickFast, setQuickFast] = useState(false);
+  const [quickTopRated, setQuickTopRated] = useState(false);
+  const [quickUnder300, setQuickUnder300] = useState(false);
+  const [quickJain, setQuickJain] = useState(false);
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedMenu, setSelectedMenu] = useState<MenuResponse | null>(null);
@@ -52,11 +62,19 @@ export const ExploreView: React.FC<Props> = ({ user, onAddToCart, initialCuisine
   const fetchRestaurants = async () => {
     setLoading(true);
     try {
+      const effectiveMaxPrice = maxPrice
+        ? Number(maxPrice)
+        : quickUnder300
+        ? 300
+        : undefined;
       const res = await api.searchRestaurants({
         city: city === 'All' ? 'all' : city,
         cuisine: cuisine === 'All' ? undefined : cuisine,
         query: query || undefined,
-        max_price: maxPrice ? Number(maxPrice) : undefined,
+        max_price: effectiveMaxPrice,
+        max_eta_minutes: quickFast ? 30 : undefined,
+        min_rating: quickTopRated ? 4.5 : undefined,
+        jain_only: quickJain ? true : undefined,
         open_only: openOnly,
         respect_user_profile: false,
         limit: 60,
@@ -77,8 +95,15 @@ export const ExploreView: React.FC<Props> = ({ user, onAddToCart, initialCuisine
   }, [initialCuisine]);
 
   useEffect(() => {
+    if (initialCity && CITIES.includes(initialCity)) {
+      setCity(initialCity);
+      setSelectedMenu(null);
+    }
+  }, [initialCity]);
+
+  useEffect(() => {
     fetchRestaurants();
-  }, [city, cuisine, openOnly]);
+  }, [city, cuisine, openOnly, quickFast, quickTopRated, quickUnder300, quickJain]);
 
   const openMenu = async (r: Restaurant, eligibleFlag = onlyEligible) => {
     setMenuLoading(true);
@@ -338,6 +363,80 @@ export const ExploreView: React.FC<Props> = ({ user, onAddToCart, initialCuisine
             >
               Filter
             </button>
+          </div>
+
+          {/* Swiggy-style One-Tap Quick Filter Pills */}
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Quick restaurant filters">
+            <button
+              type="button"
+              aria-pressed={quickFast}
+              onClick={() => setQuickFast((v) => !v)}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold border transition cursor-pointer ${
+                quickFast
+                  ? 'bg-[#14151A] text-white border-[#14151A] shadow-xs'
+                  : 'bg-white text-[#374151] border-[#DCE0E8] hover:border-[#FF5A1F] hover:text-[#14151A]'
+              }`}
+            >
+              <Clock className={`h-3.5 w-3.5 ${quickFast ? 'text-[#FF8A5C]' : 'text-[#FF5A1F]'}`} />
+              Under 30 mins
+            </button>
+            <button
+              type="button"
+              aria-pressed={quickTopRated}
+              onClick={() => setQuickTopRated((v) => !v)}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold border transition cursor-pointer ${
+                quickTopRated
+                  ? 'bg-[#14151A] text-white border-[#14151A] shadow-xs'
+                  : 'bg-white text-[#374151] border-[#DCE0E8] hover:border-[#FF5A1F] hover:text-[#14151A]'
+              }`}
+            >
+              <Star className={`h-3.5 w-3.5 ${quickTopRated ? 'fill-amber-400 text-amber-400' : 'text-amber-500'}`} />
+              4.5+ Rated
+            </button>
+            <button
+              type="button"
+              aria-pressed={quickUnder300}
+              onClick={() => setQuickUnder300((v) => !v)}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold border transition cursor-pointer ${
+                quickUnder300
+                  ? 'bg-[#14151A] text-white border-[#14151A] shadow-xs'
+                  : 'bg-white text-[#374151] border-[#DCE0E8] hover:border-[#FF5A1F] hover:text-[#14151A]'
+              }`}
+            >
+              <IndianRupee className={`h-3.5 w-3.5 ${quickUnder300 ? 'text-[#FF8A5C]' : 'text-[#FF5A1F]'}`} />
+              Under ₹300
+            </button>
+            <button
+              type="button"
+              aria-pressed={quickJain}
+              onClick={() => setQuickJain((v) => !v)}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold border transition cursor-pointer ${
+                quickJain
+                  ? 'bg-[#0F8A43] text-white border-[#0F8A43] shadow-xs'
+                  : 'bg-white text-[#374151] border-[#DCE0E8] hover:border-emerald-600 hover:text-emerald-800'
+              }`}
+            >
+              <Leaf className={`h-3.5 w-3.5 ${quickJain ? 'text-white' : 'text-[#0F8A43]'}`} />
+              Jain Friendly
+            </button>
+            {(quickFast || quickTopRated || quickUnder300 || quickJain) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuickFast(false);
+                  setQuickTopRated(false);
+                  setQuickUnder300(false);
+                  setQuickJain(false);
+                }}
+                className="inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[11px] font-semibold text-[#646978] hover:text-[#E04610] transition cursor-pointer"
+              >
+                <X className="h-3 w-3" />
+                Clear pills
+              </button>
+            )}
+            <span className="ml-auto text-[11px] font-medium text-[#646978]">
+              {restaurants.length} kitchen{restaurants.length === 1 ? '' : 's'}
+            </span>
           </div>
 
           {loading || menuLoading ? (

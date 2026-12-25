@@ -1,13 +1,17 @@
 import React, { useState } from 'react';
 import {
   AlertTriangle,
+  CheckCircle2,
   Clock,
   Minus,
   Plus,
   ShieldCheck,
   ShoppingBag,
   Trash2,
+  Truck,
 } from 'lucide-react';
+
+const FREE_DELIVERY_THRESHOLD = 500;
 import type { Cart, OrderPreview, UserProfile } from '../types';
 import { DietBadge } from './Badges';
 import { OrderPreviewCard } from './OrderPreviewCard';
@@ -154,21 +158,25 @@ export const CartPanel: React.FC<Props> = ({
                     </div>
                     <div className="text-right shrink-0">
                       <div className="text-xs font-bold text-[#14151A]">₹{item.line_total.toFixed(0)}</div>
-                      <div className="inline-flex items-center gap-1 mt-2 rounded-lg border border-[#E2E5EC] bg-[#FAFAFC] p-0.5">
+                      <div className="inline-flex items-center mt-2 rounded-lg border border-[#D4E6DC] bg-white shadow-2xs overflow-hidden">
                         <button
                           type="button"
+                          aria-label={`Decrease quantity of ${item.dish_name}`}
                           onClick={() => onUpdateQty(item.dish_id, item.quantity - 1)}
-                          className="h-6 w-6 rounded-md flex items-center justify-center hover:bg-white cursor-pointer"
+                          className="h-7 w-7 flex items-center justify-center text-[#0F8A43] hover:bg-emerald-50 transition cursor-pointer"
                         >
-                          <Minus className="h-3 w-3" />
+                          <Minus className="h-3.5 w-3.5 stroke-[2.5]" />
                         </button>
-                        <span className="w-5 text-center text-xs font-semibold">{item.quantity}</span>
+                        <span className="w-6 text-center text-xs font-extrabold text-[#0F8A43] tabular-nums">
+                          {item.quantity}
+                        </span>
                         <button
                           type="button"
+                          aria-label={`Increase quantity of ${item.dish_name}`}
                           onClick={() => onUpdateQty(item.dish_id, item.quantity + 1)}
-                          className="h-6 w-6 rounded-md flex items-center justify-center hover:bg-white cursor-pointer"
+                          className="h-7 w-7 flex items-center justify-center text-[#0F8A43] hover:bg-emerald-50 transition cursor-pointer"
                         >
-                          <Plus className="h-3 w-3" />
+                          <Plus className="h-3.5 w-3.5 stroke-[2.5]" />
                         </button>
                       </div>
                     </div>
@@ -185,45 +193,92 @@ export const CartPanel: React.FC<Props> = ({
       </div>
 
       {/* Footer Totals */}
-      {hasItems && (
-        <div className="p-5 border-t border-[#E7E9EE] bg-[#FAFAFC] space-y-2">
-          <div className="space-y-1 text-xs text-[#646978]">
-            <div className="flex justify-between">
-              <span>Subtotal</span>
-              <span>₹{cart.subtotal.toFixed(2)}</span>
-            </div>
-            <div className="flex justify-between">
-              <span>GST (5%)</span>
-              <span>₹{cart.tax.toFixed(2)}</span>
-            </div>
-            <div className="flex justify-between">
-              <span>Delivery Fee</span>
-              <span>{cart.delivery_fee === 0 ? 'FREE' : `₹${cart.delivery_fee.toFixed(2)}`}</span>
-            </div>
-            <div className="flex justify-between text-sm font-bold text-[#14151A] pt-1.5 border-t border-[#E2E5EC]">
-              <span>Total</span>
-              <span>₹{cart.total.toFixed(2)}</span>
-            </div>
-          </div>
-
-          {error && (
-            <div className="rounded-lg bg-rose-50 border border-rose-200 px-2.5 py-1.5 text-[11px] text-rose-700">
-              {error}
-            </div>
-          )}
-
-          {!preview && (
-            <button
-              type="button"
-              onClick={handlePreview}
-              disabled={busy || cart.restaurant_is_open === false}
-              className="w-full py-2.5 rounded-xl bg-[#14151A] hover:bg-[#262933] text-white text-xs font-semibold transition disabled:opacity-50 cursor-pointer"
+      {hasItems && (() => {
+        const remaining = Math.max(0, FREE_DELIVERY_THRESHOLD - cart.subtotal);
+        const pct = Math.min(100, Math.round((cart.subtotal / FREE_DELIVERY_THRESHOLD) * 100));
+        const unlocked = cart.subtotal >= FREE_DELIVERY_THRESHOLD || cart.delivery_fee === 0;
+        return (
+          <div className="p-5 border-t border-[#E7E9EE] bg-[#FAFAFC] space-y-3">
+            {/* Free-delivery progress bar */}
+            <div
+              className={`rounded-xl px-3 py-2.5 border ${
+                unlocked
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                  : 'bg-[#FFF7F3] border-[#FFD8C7] text-[#7C2D12]'
+              }`}
             >
-              {busy ? 'Validating & Generating Preview...' : 'Preview Order & Get Confirmation ID'}
-            </button>
-          )}
-        </div>
-      )}
+              <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
+                <span className="inline-flex items-center gap-1.5">
+                  {unlocked ? (
+                    <>
+                      <CheckCircle2 className="h-3.5 w-3.5 text-[#0F8A43] shrink-0" />
+                      FREE delivery unlocked!
+                    </>
+                  ) : (
+                    <>
+                      <Truck className="h-3.5 w-3.5 text-[#FF5A1F] shrink-0" />
+                      Add ₹{Math.ceil(remaining)} more for FREE delivery
+                    </>
+                  )}
+                </span>
+                <span className="text-[10px] font-semibold opacity-75 tabular-nums">{pct}%</span>
+              </div>
+              <div className={`mt-1.5 h-1.5 w-full rounded-full overflow-hidden ${unlocked ? 'bg-emerald-200/70' : 'bg-[#FFE0D1]'}`}>
+                <div
+                  className={`h-full rounded-full transition-all duration-500 ease-out ${unlocked ? 'bg-[#0F8A43]' : 'bg-[#FF5A1F]'}`}
+                  style={{ width: `${pct}%` }}
+                />
+              </div>
+            </div>
+
+            {/* Swiggy-style Bill Breakdown */}
+            <div className="space-y-1.5 text-xs text-[#4B5563]">
+              <div className="flex justify-between">
+                <span>Item Total</span>
+                <span className="font-medium text-[#14151A] tabular-nums">₹{cart.subtotal.toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Delivery Fee</span>
+                <span className="tabular-nums">
+                  {cart.delivery_fee === 0 ? (
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="line-through text-[#9CA3AF] text-[11px]">₹35</span>
+                      <span className="font-bold text-[#0F8A43]">FREE</span>
+                    </span>
+                  ) : (
+                    <span className="font-medium text-[#14151A]">₹{cart.delivery_fee.toFixed(2)}</span>
+                  )}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span>GST (5%)</span>
+                <span className="font-medium text-[#14151A] tabular-nums">₹{cart.tax.toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between text-sm font-extrabold text-[#14151A] pt-2 border-t border-dashed border-[#D6D9E2]">
+                <span>To Pay</span>
+                <span className="tabular-nums">₹{cart.total.toFixed(2)}</span>
+              </div>
+            </div>
+
+            {error && (
+              <div className="rounded-lg bg-rose-50 border border-rose-200 px-2.5 py-1.5 text-[11px] text-rose-700">
+                {error}
+              </div>
+            )}
+
+            {!preview && (
+              <button
+                type="button"
+                onClick={handlePreview}
+                disabled={busy || cart.restaurant_is_open === false}
+                className="w-full py-2.5 rounded-xl bg-[#14151A] hover:bg-[#262933] text-white text-xs font-bold transition disabled:opacity-50 cursor-pointer"
+              >
+                {busy ? 'Validating & Generating Preview...' : 'Preview Order & Get Confirmation ID'}
+              </button>
+            )}
+          </div>
+        );
+      })()}
     </aside>
   );
 };

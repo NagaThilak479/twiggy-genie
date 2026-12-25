@@ -3,7 +3,9 @@ import {
   ArrowRight,
   Clock,
   Lock,
+  MapPin,
   MessageSquare,
+  Mic,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -137,6 +139,51 @@ const CATEGORIES = [
   { name: 'Seafood', desc: 'Spiced prawns & grilled fish', accent: 'from-sky-50 to-cyan-50' },
 ];
 
+const CITY_SHOWCASE = [
+  {
+    name: 'Bengaluru',
+    tagline: 'Filter coffee, dosas & midnight bowls',
+    accent: 'from-[#1D1F27] to-[#2C2420]',
+    pill: 'South Indian · Biryani',
+    image: 'https://images.unsplash.com/photo-1668236543090-82eba5ee5976?auto=format&fit=crop&w=480&h=320&q=80',
+  },
+  {
+    name: 'Mumbai',
+    tagline: 'Coastal spices, chaat & late-night street eats',
+    accent: 'from-[#1D1F27] to-[#32221D]',
+    pill: 'Street Food · Healthy',
+    image: 'https://images.unsplash.com/photo-1567188040759-fb8a883dc6d8?auto=format&fit=crop&w=480&h=320&q=80',
+  },
+  {
+    name: 'Delhi',
+    tagline: 'Smoky tandoor, rich dals & hearty parathas',
+    accent: 'from-[#1D1F27] to-[#2E2020]',
+    pill: 'North Indian · Chinese',
+    image: 'https://images.unsplash.com/photo-1585937421612-70a008356fbe?auto=format&fit=crop&w=480&h=320&q=80',
+  },
+  {
+    name: 'Hyderabad',
+    tagline: 'Saffron dum biryani & spicy Deccan plates',
+    accent: 'from-[#1D1F27] to-[#2F251C]',
+    pill: 'Biryani · Seafood',
+    image: 'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?auto=format&fit=crop&w=480&h=320&q=80',
+  },
+  {
+    name: 'Chennai',
+    tagline: 'Crisp ghee dosas, sambar & comforting tiffins',
+    accent: 'from-[#1D1F27] to-[#26251E]',
+    pill: 'South Indian · Veg',
+    image: 'https://images.unsplash.com/photo-1589301760014-d929f3979dbc?auto=format&fit=crop&w=480&h=320&q=80',
+  },
+  {
+    name: 'Pune',
+    tagline: 'Sweet mithai, street bites & wholesome bowls',
+    accent: 'from-[#1D1F27] to-[#2A2029]',
+    pill: 'Desserts · Street Food',
+    image: 'https://images.unsplash.com/photo-1625220194771-7ebdea0b70b9?auto=format&fit=crop&w=480&h=320&q=80',
+  },
+];
+
 // Exact verified open catalog rows from Twiggy Genie's database (one per city)
 // used for unauthenticated public preview without modifying backend auth rules.
 const CATALOG_PREVIEW: Array<
@@ -199,7 +246,7 @@ const SAFETY_FEATURES = [
 interface Props {
   user: UserProfile | null;
   onStartOrdering: () => void;
-  onExploreRestaurants: (cuisine?: string) => void;
+  onExploreRestaurants: (cuisine?: string, city?: string) => void;
   onOpenSignIn: () => void;
   onOpenTab?: (tab: 'genie' | 'explore' | 'orders') => void;
 }
@@ -300,17 +347,31 @@ export const LandingPage: React.FC<Props> = ({
           description="Discover restaurants, explore menus and order your favourite food through the power of AI."
           images={HERO_IMAGES}
           badge={
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/85 border border-[#FFD5C2] px-3.5 py-1 text-[11px] font-semibold text-[#E04610] shadow-xs">
-              <Sparkles className="h-3.5 w-3.5 text-[#FF5A1F]" />
-              AI-Native Food Commerce · MCP Powered
-            </span>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#14151A] text-white px-3.5 py-1 text-[11px] font-bold uppercase tracking-wider shadow-sm">
+                <Sparkles className="h-3.5 w-3.5 text-[#FF8A5C]" />
+                Bold Flavor · Safe AI
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/90 border border-[#FFD5C2] px-3 py-1 text-[11px] font-semibold text-[#E04610] shadow-xs">
+                <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+                100% Allergen Safe
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/90 border border-[#E6DDD0] px-3 py-1 text-[11px] font-semibold text-[#14151A] shadow-xs">
+                <Clock className="h-3.5 w-3.5 text-[#FF5A1F]" />
+                Under 30 mins
+              </span>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/90 border border-[#E6DDD0] px-3 py-1 text-[11px] font-semibold text-[#14151A] shadow-xs">
+                <Mic className="h-3.5 w-3.5 text-[#FF5A1F]" />
+                Voice &amp; Hinglish
+              </span>
+            </div>
           }
           actions={
             <>
               <button
                 type="button"
                 onClick={onStartOrdering}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full bg-[#FF5A1F] hover:bg-[#E04610] text-white px-7 py-3.5 text-sm font-semibold shadow-lg shadow-[#FF5A1F]/25 transition cursor-pointer"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full bg-[#FF5A1F] hover:bg-[#E04610] text-white px-7 py-3.5 text-sm font-bold tracking-tight shadow-lg shadow-[#FF5A1F]/30 transition cursor-pointer"
               >
                 Start Ordering
                 <ArrowRight className="h-4 w-4" />
@@ -318,19 +379,19 @@ export const LandingPage: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => onExploreRestaurants()}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full bg-white hover:bg-[#FFF8F4] text-[#14151A] border border-[#DDD4C8] px-7 py-3.5 text-sm font-semibold shadow-xs transition cursor-pointer"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full bg-[#14151A] hover:bg-[#262933] text-white px-7 py-3.5 text-sm font-bold tracking-tight shadow-md transition cursor-pointer"
               >
-                <Store className="h-4 w-4 text-[#FF5A1F]" />
+                <Store className="h-4 w-4 text-[#FF8A5C]" />
                 Explore Restaurants
               </button>
             </>
           }
           footer={
-            <div className="flex flex-wrap items-center justify-center gap-2 text-xs font-medium text-[#6C655D]">
+            <div className="flex flex-wrap items-center justify-center gap-2 text-xs font-semibold text-[#5A544E]">
               {['120 restaurants', '3,000 dishes', '6 Indian cities', 'Live order tracking'].map((item) => (
                 <span
                   key={item}
-                  className="rounded-full bg-white/75 border border-[#E6DDD0] px-3 py-1"
+                  className="rounded-full bg-white/85 border border-[#E4DBD0] px-3.5 py-1 shadow-2xs"
                 >
                   {item}
                 </span>
@@ -339,13 +400,89 @@ export const LandingPage: React.FC<Props> = ({
           }
         />
 
+        {/* Editorial Contrast Ticker Band (CRAV aesthetic) */}
+        <section className="bg-[#14151A] text-white border-y border-[#2A2D38] py-4 overflow-hidden">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-wrap items-center justify-center gap-x-8 gap-y-2 text-[11px] sm:text-xs font-bold uppercase tracking-[0.16em]">
+            <span className="inline-flex items-center gap-2 text-[#FF8A5C]">
+              <ShieldCheck className="h-4 w-4" /> 100% Allergen Safe
+            </span>
+            <span className="text-white/25 hidden sm:inline">•</span>
+            <span className="inline-flex items-center gap-2 text-white">
+              <Clock className="h-4 w-4 text-[#FF5A1F]" /> Under 30 Mins
+            </span>
+            <span className="text-white/25 hidden sm:inline">•</span>
+            <span className="inline-flex items-center gap-2 text-white">
+              <Mic className="h-4 w-4 text-[#FF8A5C]" /> Voice &amp; Hinglish
+            </span>
+            <span className="text-white/25 hidden sm:inline">•</span>
+            <span className="inline-flex items-center gap-2 text-emerald-400">
+              <Lock className="h-4 w-4" /> Explicit Order Confirmation
+            </span>
+          </div>
+        </section>
+
+        {/* 6-City Showcase Strip */}
+        <section id="cities" className="bg-[#FAF6F0] pt-14 sm:pt-16 pb-10 border-b border-[#ECE4D8]">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6">
+            <div className="flex flex-wrap items-end justify-between gap-4 mb-7">
+              <div>
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.18em] text-[#FF5A1F]">
+                  <MapPin className="h-3.5 w-3.5" /> Delivering Across India
+                </span>
+                <h2 className="font-display text-2xl sm:text-4xl font-extrabold tracking-tight text-[#14151A] mt-1.5">
+                  Six cities. Bold kitchens.
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => onExploreRestaurants()}
+                className="inline-flex items-center gap-1.5 rounded-full bg-white border border-[#E2D9CC] hover:border-[#FF5A1F] px-4 py-2 text-xs font-bold text-[#14151A] transition cursor-pointer"
+              >
+                Explore all cities
+                <ArrowRight className="h-3.5 w-3.5 text-[#FF5A1F]" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
+              {CITY_SHOWCASE.map((city) => (
+                <button
+                  key={city.name}
+                  type="button"
+                  onClick={() => onExploreRestaurants(undefined, city.name)}
+                  className="group relative overflow-hidden rounded-2xl border border-[#E5DDD0] bg-[#14151A] text-left aspect-[4/5] shadow-sm hover:-translate-y-1 hover:shadow-xl hover:border-[#FF5A1F]/70 transition-all duration-300 cursor-pointer"
+                >
+                  <img
+                    src={city.image}
+                    alt={`${city.name} featured food`}
+                    loading="lazy"
+                    className="h-full w-full object-cover opacity-80 group-hover:scale-110 group-hover:opacity-90 transition-transform duration-500"
+                  />
+                  <div className={`absolute inset-0 bg-gradient-to-t ${city.accent} via-black/35 to-transparent`} />
+                  <div className="absolute inset-x-0 bottom-0 p-3.5">
+                    <span className="inline-block rounded-full bg-white/15 backdrop-blur-sm border border-white/20 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white/95 mb-1.5">
+                      {city.pill}
+                    </span>
+                    <div className="font-display font-extrabold text-base text-white tracking-tight leading-tight flex items-center justify-between gap-1">
+                      <span>{city.name}</span>
+                      <ArrowRight className="h-3.5 w-3.5 text-[#FF8A5C] opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all shrink-0" />
+                    </div>
+                    <p className="text-[10px] text-white/75 mt-1 leading-snug line-clamp-2">
+                      {city.tagline}
+                    </p>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+        </section>
+
         {/* 3. Featured Dishes — 21st.dev Dish Orbit Carousel (GSAP ScrollTrigger) */}
-        <section id="featured-dishes" className="bg-[#FAF6F0] border-t border-[#ECE4D8]">
+        <section id="featured-dishes" className="bg-[#FAF6F0]">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-14 sm:pt-16 pb-6 text-center">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-white border border-[#FFD5C2] px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-[#E04610]">
               Featured Dishes · Showcase Preview
             </span>
-            <h2 className="font-display text-2xl sm:text-3xl lg:text-4xl font-bold text-[#14151A] mt-3">
+            <h2 className="font-display text-2xl sm:text-4xl lg:text-[42px] font-extrabold tracking-tight text-[#14151A] mt-3">
               A taste of what&apos;s waiting for you.
             </h2>
             <p className="text-sm sm:text-base text-[#5A5E6C] mt-2 max-w-xl mx-auto">

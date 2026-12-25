@@ -48,6 +48,7 @@ def test_gemini_500_and_503_retry_and_recover(monkeypatch):
         url="https://example.test/gen",
         headers={"x-goog-api-key": "KEY_HIDDEN"},
         payload={},
+        max_retries=2,
         model_name="gemini-4-hydrogen",
     )
     assert out.status_code == 200

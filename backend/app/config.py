@@ -75,9 +75,25 @@ class Settings(BaseSettings):
     # LLM provider abstraction (never hardcode API keys)
     llm_provider: str = "auto"  # auto | openai | anthropic | gemini | local
     llm_model: str = ""
+    llm_fallback_models: str = "gemini-flash-lite-latest,gemini-3.5-flash-lite"
     openai_api_key: str = ""
     anthropic_api_key: str = ""
     gemini_api_key: str = ""
+
+    @field_validator(
+        "gemini_api_key",
+        "openai_api_key",
+        "anthropic_api_key",
+        "llm_provider",
+        "llm_model",
+        "llm_fallback_models",
+        mode="before",
+    )
+    @classmethod
+    def strip_llm_env_vars(cls, v):
+        if isinstance(v, str):
+            return v.strip()
+        return v
 
     @field_validator("database_url", mode="before")
     @classmethod
@@ -97,6 +113,17 @@ class Settings(BaseSettings):
     @property
     def developer_email_set(self) -> set[str]:
         return {e.strip().lower() for e in self.developer_emails.split(",") if e.strip()}
+
+    @property
+    def llm_fallback_model_list(self) -> List[str]:
+        seen: set[str] = set()
+        out: List[str] = []
+        for raw in (self.llm_fallback_models or "").split(","):
+            m = raw.strip()
+            if m and m not in seen:
+                seen.add(m)
+                out.append(m)
+        return out
 
     @property
     def dataset_path(self) -> Path:

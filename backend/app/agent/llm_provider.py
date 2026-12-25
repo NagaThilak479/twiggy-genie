@@ -27,26 +27,28 @@ def _resolve_provider_and_model() -> tuple[str, str]:
         prov, mdl = override
         prov = (prov or "local").lower().strip()
         if prov == "gemini" and settings.gemini_api_key:
-            return "gemini", (mdl or settings.llm_model or "gemini-2.0-flash")
+            return "gemini", (mdl or settings.llm_model or "gemini-flash-lite-latest").strip()
         if prov == "openai" and settings.openai_api_key:
-            return "openai", (mdl or settings.llm_model or "gpt-4o-mini")
+            return "openai", (mdl or settings.llm_model or "gpt-4o-mini").strip()
         if prov == "anthropic" and settings.anthropic_api_key:
-            return "anthropic", (mdl or settings.llm_model or "claude-3-5-sonnet-20241022")
+            return "anthropic", (mdl or settings.llm_model or "claude-3-5-sonnet-20241022").strip()
         if prov == "local":
             return "local", "local_rule_engine"
         # Requested external provider has no configured key
-        return prov, (mdl or settings.llm_model or "")
+        return prov, (mdl or settings.llm_model or "").strip()
     prov = settings.active_llm_provider()
-    return prov, (settings.llm_model or "")
+    return prov, (settings.llm_model or "").strip()
 
 # Bounded retry configuration for transient Gemini errors (HTTP 429, 500 & 503 only)
-GEMINI_MAX_RETRIES = 3
-GEMINI_BASE_BACKOFF_SECONDS = 1.5
+GEMINI_MAX_RETRIES = 1
+GEMINI_BASE_BACKOFF_SECONDS = 1.0
 GEMINI_MAX_BACKOFF_SECONDS = 20.0
 GEMINI_CONNECT_TIMEOUT_SECONDS = 10.0
-GEMINI_READ_TIMEOUT_SECONDS = 35.0
-GEMINI_TURN_DEADLINE_SECONDS = 75.0
+GEMINI_READ_TIMEOUT_SECONDS = 18.0
+GEMINI_TURN_DEADLINE_SECONDS = 40.0
 GEMINI_RETRYABLE_STATUS_CODES = {429, 500, 503}
+GEMINI_FAILOVER_STATUS_CODES = {404, 429, 500, 503}
+GEMINI_FAILOVER_REASONS = {"timeout", "retry_after_exceeds_limit"}
 
 # Mutating MCP tools that must never be blindly re-executed on fallback after a mid-turn LLM failure
 MUTATING_TOOLS = {"add_to_cart", "place_order", "cancel_order"}
@@ -403,6 +405,46 @@ def _compute_gemini_backoff(attempt: int, retry_after_header: Optional[str] = No
     return min(GEMINI_MAX_BACKOFF_SECONDS, round(exp * jitter, 3))
 
 
+def _extract_gemini_error_info(resp: httpx.Response, secret_key: str = "") -> tuple[Optional[str], Optional[str]]:
+    """Extract safe (error.status, truncated error.message) without ever leaking API keys."""
+    err_status: Optional[str] = None
+    err_msg: Optional[str] = None
+    try:
+        err_obj = (resp.json() or {}).get("error") or {}
+        if isinstance(err_obj, dict):
+            raw_st = err_obj.get("status")
+            raw_msg = err_obj.get("message")
+            if isinstance(raw_st, str) and raw_st.strip():
+                err_status = raw_st.strip()[:64]
+            if isinstance(raw_msg, str) and raw_msg.strip():
+                cleaned = raw_msg.strip().replace("\r", " ").replace("\n", " ")
+                if secret_key and len(secret_key) >= 8:
+                    cleaned = cleaned.replace(secret_key, "[REDACTED]")
+                # Scrub Gemini-style API key tokens (AIza... and AQ.-prefixed) if echoed by upstream
+                import re as _re
+                cleaned = _re.sub(r"AIza[0-9A-Za-z_\-]{12,}", "[REDACTED]", cleaned)
+                cleaned = _re.sub(r"AQ\.[A-Za-z0-9._-]+", "[REDACTED]", cleaned)
+                err_msg = cleaned[:240]
+    except Exception:
+        pass
+    return err_status, err_msg
+
+
+def _build_gemini_generation_config(model: str, include_thinking: bool = True) -> Dict[str, Any]:
+    """Low-latency generationConfig with minimal/zero thinking where supported."""
+    cfg: Dict[str, Any] = {
+        "temperature": 0.2,
+        "maxOutputTokens": 1024,
+    }
+    if include_thinking:
+        low = (model or "").lower()
+        if "2.5-flash" in low or "flash-lite" in low:
+            cfg["thinkingConfig"] = {"thinkingBudget": 0}
+        elif any(tag in low for tag in ("hydrogen", "pro", "thinking", "3.", "4-")):
+            cfg["thinkingConfig"] = {"thinkingBudget": 128}
+    return cfg
+
+
 def _gemini_post_with_retry(
     client: httpx.Client,
     url: str,
@@ -470,18 +512,29 @@ def _gemini_post_with_retry(
             ) from exc
 
         dt = round((time.perf_counter() - t0) * 1000, 1)
+        secret_key = headers.get("x-goog-api-key", "")
         if resp.status_code not in GEMINI_RETRYABLE_STATUS_CODES:
             if resp.status_code >= 400:
-                emit_event(
-                    "llm_http_response",
-                    {"provider": "gemini", "model": model_name, "status_code": resp.status_code, "latency_ms": dt, "attempt": attempt + 1},
-                    severity="error",
-                )
+                err_status, err_msg = _extract_gemini_error_info(resp, secret_key=secret_key)
+                event_payload: Dict[str, Any] = {
+                    "provider": "gemini",
+                    "model": model_name,
+                    "status_code": resp.status_code,
+                    "latency_ms": dt,
+                    "attempt": attempt + 1,
+                }
+                if err_status:
+                    event_payload["error_status"] = err_status
+                if err_msg:
+                    event_payload["error_message"] = err_msg
+                emit_event("llm_http_response", event_payload, severity="error")
+                detail_bits = [b for b in (err_status, err_msg) if b]
+                detail_suffix = f" ({': '.join(detail_bits)})" if detail_bits else ""
                 raise LLMProviderError(
                     provider="gemini",
                     reason=f"http_{resp.status_code}",
                     status_code=resp.status_code,
-                    message=f"Gemini API returned non-retryable HTTP {resp.status_code}.",
+                    message=f"Gemini API returned non-retryable HTTP {resp.status_code}{detail_suffix}.",
                 )
             in_tok = None
             out_tok = None
@@ -507,23 +560,27 @@ def _gemini_post_with_retry(
             return resp
 
         retry_after = resp.headers.get("retry-after") or resp.headers.get("Retry-After")
-        emit_event(
-            "llm_http_response",
-            {
-                "provider": "gemini",
-                "model": model_name,
-                "status_code": resp.status_code,
-                "latency_ms": dt,
-                "attempt": attempt + 1,
-                "retry_after": retry_after,
-            },
-            severity="warning",
-        )
+        err_status, err_msg = _extract_gemini_error_info(resp, secret_key=secret_key)
+        warn_payload: Dict[str, Any] = {
+            "provider": "gemini",
+            "model": model_name,
+            "status_code": resp.status_code,
+            "latency_ms": dt,
+            "attempt": attempt + 1,
+            "retry_after": retry_after,
+        }
+        if err_status:
+            warn_payload["error_status"] = err_status
+        if err_msg:
+            warn_payload["error_message"] = err_msg
+        emit_event("llm_http_response", warn_payload, severity="warning")
+        detail_bits = [b for b in (err_status, err_msg) if b]
+        detail_suffix = f" ({': '.join(detail_bits)})" if detail_bits else ""
         last_error = LLMProviderError(
             provider="gemini",
             reason=f"http_{resp.status_code}",
             status_code=resp.status_code,
-            message=f"Gemini API returned HTTP {resp.status_code} after {attempt + 1} attempt(s).",
+            message=f"Gemini API returned HTTP {resp.status_code} after {attempt + 1} attempt(s){detail_suffix}.",
         )
         if attempt >= max_retries:
             break
@@ -588,7 +645,10 @@ def _run_gemini_loop(
 ) -> LLMResult:
     settings = get_settings()
     _, override_model = _resolve_provider_and_model()
-    model = override_model or settings.llm_model or "gemini-2.0-flash"
+    primary_model = (override_model or settings.llm_model or "gemini-flash-lite-latest").strip()
+    candidate_models = [primary_model] + [
+        m for m in settings.llm_fallback_model_list if m != primary_model
+    ]
 
     func_decls = []
     for t in tools:
@@ -601,7 +661,8 @@ def _run_gemini_loop(
         if params.get("properties"):
             decl["parameters"] = params
         func_decls.append(decl)
-    contents: List[Dict[str, Any]] = [
+
+    base_contents: List[Dict[str, Any]] = [
         {
             "role": "user" if m["role"] == "user" else "model",
             "parts": [{"text": m["content"]}],
@@ -611,13 +672,10 @@ def _run_gemini_loop(
     ]
     total_in = 0
     total_out = 0
-    calls_made: List[Dict[str, Any]] = []
     retry_counter = [0]
-    rounds_completed = 0
     deadline = time.monotonic() + GEMINI_TURN_DEADLINE_SECONDS
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     headers = {
-        "x-goog-api-key": settings.gemini_api_key,
+        "x-goog-api-key": settings.gemini_api_key.strip(),
         "Content-Type": "application/json",
     }
     timeout = httpx.Timeout(
@@ -627,64 +685,149 @@ def _run_gemini_loop(
         pool=10.0,
     )
 
+    last_exc: Optional[LLMProviderError] = None
+    mutating_executed_any = False
+
     with httpx.Client(timeout=timeout) as client:
-        read_cache: Dict[str, Dict[str, Any]] = {}
-        total_tool_calls = 0
-        for _ in range(max_rounds):
+        for model_idx, model in enumerate(candidate_models):
+            contents: List[Dict[str, Any]] = list(base_contents)
+            calls_made: List[Dict[str, Any]] = []
+            read_cache: Dict[str, Dict[str, Any]] = {}
+            total_tool_calls = 0
+            rounds_completed = 0
+            include_thinking = True
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+
             try:
-                resp = _gemini_post_with_retry(
-                    client=client,
-                    url=url,
-                    headers=headers,
-                    payload={
+                for _ in range(max_rounds):
+                    payload: Dict[str, Any] = {
                         "systemInstruction": {"parts": [{"text": system_prompt}]},
                         "contents": contents,
                         "tools": [{"functionDeclarations": func_decls}],
-                    },
-                    model_name=model,
-                    deadline_monotonic=deadline,
-                    retry_counter=retry_counter,
-                )
-            except LLMProviderError as exc:
-                # Preserve partial token/cost accounting from earlier successful rounds
-                exc.input_tokens = total_in
-                exc.output_tokens = total_out
-                exc.estimated_cost_usd = _estimate_cost("gemini", total_in, total_out) if (total_in or total_out) else 0.0
-                raise exc
-            rounds_completed += 1
-            data = resp.json()
-            meta = data.get("usageMetadata", {})
-            total_in += meta.get("promptTokenCount", 0)
-            total_out += meta.get("candidatesTokenCount", 0)
+                        "generationConfig": _build_gemini_generation_config(model, include_thinking=include_thinking),
+                    }
+                    try:
+                        resp = _gemini_post_with_retry(
+                            client=client,
+                            url=url,
+                            headers=headers,
+                            payload=payload,
+                            model_name=model,
+                            deadline_monotonic=deadline,
+                            retry_counter=retry_counter,
+                        )
+                    except LLMProviderError as exc:
+                        # Cleanly drop thinkingConfig if this model rejects it (HTTP 400)
+                        if (
+                            include_thinking
+                            and exc.status_code == 400
+                            and any(k in exc.message.lower() for k in ("thinking", "thinkingconfig", "thinkingbudget"))
+                        ):
+                            include_thinking = False
+                            payload["generationConfig"] = _build_gemini_generation_config(model, include_thinking=False)
+                            resp = _gemini_post_with_retry(
+                                client=client,
+                                url=url,
+                                headers=headers,
+                                payload=payload,
+                                model_name=model,
+                                deadline_monotonic=deadline,
+                                retry_counter=retry_counter,
+                            )
+                        else:
+                            raise
+                    rounds_completed += 1
+                    data = resp.json()
+                    meta = data.get("usageMetadata", {})
+                    total_in += meta.get("promptTokenCount", 0)
+                    total_out += meta.get("candidatesTokenCount", 0)
 
-            candidates = data.get("candidates") or []
-            if not candidates:
-                raise LLMProviderError(
-                    provider="gemini",
-                    reason="empty_response",
-                    message="Gemini API returned no candidates.",
-                    input_tokens=total_in,
-                    output_tokens=total_out,
-                    estimated_cost_usd=_estimate_cost("gemini", total_in, total_out) if (total_in or total_out) else 0.0,
-                )
-            content = candidates[0].get("content", {})
-            parts = content.get("parts", [])
-            fcalls = [p["functionCall"] for p in parts if isinstance(p, dict) and "functionCall" in p]
-            texts = [p.get("text", "") for p in parts if isinstance(p, dict) and "text" in p]
+                    candidates = data.get("candidates") or []
+                    if not candidates:
+                        raise LLMProviderError(
+                            provider="gemini",
+                            reason="empty_response",
+                            message="Gemini API returned no candidates.",
+                            input_tokens=total_in,
+                            output_tokens=total_out,
+                            estimated_cost_usd=_estimate_cost("gemini", total_in, total_out) if (total_in or total_out) else 0.0,
+                        )
+                    content = candidates[0].get("content", {})
+                    parts = content.get("parts", [])
+                    fcalls = [p["functionCall"] for p in parts if isinstance(p, dict) and "functionCall" in p]
+                    texts = [p.get("text", "") for p in parts if isinstance(p, dict) and "text" in p]
 
-            if not fcalls:
-                final_text = "\n".join(texts).strip()
-                if not final_text:
-                    raise LLMProviderError(
-                        provider="gemini",
-                        reason="empty_response",
-                        message="Gemini API returned an empty text response with no tool calls.",
-                        input_tokens=total_in,
-                        output_tokens=total_out,
-                        estimated_cost_usd=_estimate_cost("gemini", total_in, total_out) if (total_in or total_out) else 0.0,
-                    )
+                    if not fcalls:
+                        final_text = "\n".join(texts).strip()
+                        if not final_text:
+                            raise LLMProviderError(
+                                provider="gemini",
+                                reason="empty_response",
+                                message="Gemini API returned an empty text response with no tool calls.",
+                                input_tokens=total_in,
+                                output_tokens=total_out,
+                                estimated_cost_usd=_estimate_cost("gemini", total_in, total_out) if (total_in or total_out) else 0.0,
+                            )
+                        return LLMResult(
+                            content=final_text,
+                            provider="gemini",
+                            model=model,
+                            estimated_cost_usd=_estimate_cost("gemini", total_in, total_out),
+                            input_tokens=total_in,
+                            output_tokens=total_out,
+                            tool_calls_made=calls_made,
+                            requested_provider="gemini",
+                            retry_count=retry_counter[0],
+                            rounds_completed=rounds_completed,
+                        )
+
+                    contents.append({"role": "model", "parts": parts})
+                    resp_parts = []
+                    seen_mutating_round: set[str] = set()
+                    for fc in fcalls:
+                        fc_name = str(fc.get("name") or "")
+                        raw_args = fc.get("args")
+                        args = raw_args if isinstance(raw_args, dict) else {}
+                        sig = f"{fc_name}:{json.dumps(args, sort_keys=True, default=str)}"
+                        if fc_name in MUTATING_TOOLS and sig in seen_mutating_round:
+                            res = {
+                                "ok": False,
+                                "code": "duplicate_tool_call_blocked",
+                                "error": f"Duplicate '{fc_name}' call in the same round was skipped to prevent double execution.",
+                            }
+                        elif total_tool_calls >= MAX_TOOL_CALLS_PER_TURN:
+                            res = {
+                                "ok": False,
+                                "code": "tool_call_budget_exceeded",
+                                "error": "Maximum tool calls for this turn reached; summarize available results for the user.",
+                            }
+                        elif fc_name in READ_ONLY_TOOLS and sig in read_cache:
+                            # Reuse identical read-only tool result within the same turn to save DB/MCP RTT
+                            res = read_cache[sig]
+                        else:
+                            if fc_name in MUTATING_TOOLS:
+                                seen_mutating_round.add(sig)
+                            total_tool_calls += 1
+                            res = execute_tool(fc_name, args)
+                            if fc_name in READ_ONLY_TOOLS and res.get("ok", False):
+                                read_cache[sig] = res
+                            elif fc_name in MUTATING_TOOLS and res.get("ok", False):
+                                # Invalidate read cache and disallow model failover after mutation
+                                mutating_executed_any = True
+                                read_cache.clear()
+                        calls_made.append({"name": fc_name, "arguments": args, "result": res})
+                        resp_parts.append(
+                            {
+                                "functionResponse": {
+                                    "name": fc_name,
+                                    "response": {"result": _compact_tool_result_for_llm(fc_name, res)},
+                                }
+                            }
+                        )
+                    contents.append({"role": "user", "parts": resp_parts})
+
                 return LLMResult(
-                    content=final_text,
+                    content="I checked the menus and prepared your options. Let me know how you'd like to proceed.",
                     provider="gemini",
                     model=model,
                     estimated_cost_usd=_estimate_cost("gemini", total_in, total_out),
@@ -695,63 +838,46 @@ def _run_gemini_loop(
                     retry_count=retry_counter[0],
                     rounds_completed=rounds_completed,
                 )
+            except LLMProviderError as exc:
+                # Preserve partial token/cost accounting from earlier successful rounds
+                exc.input_tokens = total_in
+                exc.output_tokens = total_out
+                exc.estimated_cost_usd = _estimate_cost("gemini", total_in, total_out) if (total_in or total_out) else 0.0
+                last_exc = exc
 
-            contents.append({"role": "model", "parts": parts})
-            resp_parts = []
-            seen_mutating_round: set[str] = set()
-            for fc in fcalls:
-                fc_name = str(fc.get("name") or "")
-                raw_args = fc.get("args")
-                args = raw_args if isinstance(raw_args, dict) else {}
-                sig = f"{fc_name}:{json.dumps(args, sort_keys=True, default=str)}"
-                if fc_name in MUTATING_TOOLS and sig in seen_mutating_round:
-                    res = {
-                        "ok": False,
-                        "code": "duplicate_tool_call_blocked",
-                        "error": f"Duplicate '{fc_name}' call in the same round was skipped to prevent double execution.",
-                    }
-                elif total_tool_calls >= MAX_TOOL_CALLS_PER_TURN:
-                    res = {
-                        "ok": False,
-                        "code": "tool_call_budget_exceeded",
-                        "error": "Maximum tool calls for this turn reached; summarize available results for the user.",
-                    }
-                elif fc_name in READ_ONLY_TOOLS and sig in read_cache:
-                    # Reuse identical read-only tool result within the same turn to save DB/MCP RTT
-                    res = read_cache[sig]
-                else:
-                    if fc_name in MUTATING_TOOLS:
-                        seen_mutating_round.add(sig)
-                    total_tool_calls += 1
-                    res = execute_tool(fc_name, args)
-                    if fc_name in READ_ONLY_TOOLS and res.get("ok", False):
-                        read_cache[sig] = res
-                    elif fc_name in MUTATING_TOOLS and res.get("ok", False):
-                        # Invalidate read cache after cart/order mutation so subsequent reads stay fresh
-                        read_cache.clear()
-                calls_made.append({"name": fc_name, "arguments": args, "result": res})
-                resp_parts.append(
-                    {
-                        "functionResponse": {
-                            "name": fc_name,
-                            "response": {"result": _compact_tool_result_for_llm(fc_name, res)},
-                        }
-                    }
+                can_failover = (
+                    not mutating_executed_any
+                    and model_idx + 1 < len(candidate_models)
+                    and time.monotonic() < deadline
+                    and (
+                        exc.status_code in GEMINI_FAILOVER_STATUS_CODES
+                        or exc.reason in GEMINI_FAILOVER_REASONS
+                    )
                 )
-            contents.append({"role": "user", "parts": resp_parts})
+                if not can_failover:
+                    raise exc
+                next_model = candidate_models[model_idx + 1]
+                emit_event(
+                    "llm_model_failover",
+                    {
+                        "provider": "gemini",
+                        "from_model": model,
+                        "to_model": next_model,
+                        "reason": exc.reason,
+                        "status_code": exc.status_code,
+                    },
+                    severity="warning",
+                )
+                logger.warning(
+                    "gemini_failover from_model=%s to_model=%s reason=%s status=%s",
+                    model,
+                    next_model,
+                    exc.reason,
+                    exc.status_code,
+                )
 
-    return LLMResult(
-        content="I checked the menus and prepared your options. Let me know how you'd like to proceed.",
-        provider="gemini",
-        model=model,
-        estimated_cost_usd=_estimate_cost("gemini", total_in, total_out),
-        input_tokens=total_in,
-        output_tokens=total_out,
-        tool_calls_made=calls_made,
-        requested_provider="gemini",
-        retry_count=retry_counter[0],
-        rounds_completed=rounds_completed,
-    )
+    assert last_exc is not None
+    raise last_exc
 
 
 def call_configured_llm(

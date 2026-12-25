@@ -205,3 +205,142 @@ def test_other_providers_preserved(monkeypatch):
     get_settings.cache_clear()
     assert get_settings().active_llm_provider() == "local"
     get_settings.cache_clear()
+
+
+def test_env_vars_strip_whitespace_and_crlf(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "  fake-key-with-crlf\r\n")
+    monkeypatch.setenv("LLM_MODEL", "  gemini-2.5-flash\r\n")
+    monkeypatch.setenv("LLM_PROVIDER", " gemini \n")
+    monkeypatch.setenv("LLM_FALLBACK_MODELS", " gemini-flash-lite-latest , gemini-3.5-flash-lite , gemini-flash-lite-latest ")
+    get_settings.cache_clear()
+    try:
+        s = get_settings()
+        assert s.gemini_api_key == "fake-key-with-crlf"
+        assert s.llm_model == "gemini-2.5-flash"
+        assert s.llm_provider == "gemini"
+        assert s.llm_fallback_model_list == ["gemini-flash-lite-latest", "gemini-3.5-flash-lite"]
+    finally:
+        get_settings.cache_clear()
+
+
+def test_gemini_model_failover_primary_503_to_secondary_200_no_duplicate_mutation(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "gemini")
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-failover-key")
+    monkeypatch.setenv("LLM_MODEL", "gemini-primary-test")
+    monkeypatch.setenv("LLM_FALLBACK_MODELS", "gemini-flash-lite-latest,gemini-3.5-flash-lite")
+    monkeypatch.setattr(llm_provider.time, "sleep", lambda _s: None)
+    get_settings.cache_clear()
+
+    seen_urls = []
+    seen_payloads = []
+    mutating_calls = []
+
+    def fake_post(self, url, **kwargs):
+        seen_urls.append(url)
+        seen_payloads.append(kwargs.get("json") or {})
+        if "gemini-primary-test" in url:
+            return _mock_response(503, json_body={"error": {"status": "UNAVAILABLE", "message": "Overloaded"}})
+        return _mock_response(
+            200,
+            json_body={
+                "usageMetadata": {"promptTokenCount": 50, "candidatesTokenCount": 12},
+                "candidates": [{"content": {"parts": [{"text": "Recovered on secondary model!"}]}}],
+            },
+        )
+
+    def fake_exec(name, args):
+        if name in llm_provider.MUTATING_TOOLS:
+            mutating_calls.append(name)
+        return {"ok": True}
+
+    monkeypatch.setattr(httpx.Client, "post", fake_post)
+    try:
+        res = llm_provider._run_gemini_loop("sys", [{"role": "user", "content": "hi"}], [], fake_exec)
+        assert res.model == "gemini-flash-lite-latest"
+        assert res.content == "Recovered on secondary model!"
+        assert len(mutating_calls) == 0
+        # Confirm generationConfig and thinkingConfig were sent
+        gen_cfg = seen_payloads[-1].get("generationConfig", {})
+        assert gen_cfg.get("temperature") == 0.2
+        assert gen_cfg.get("maxOutputTokens") == 1024
+        assert gen_cfg.get("thinkingConfig") == {"thinkingBudget": 0}
+        assert any("gemini-primary-test" in u for u in seen_urls)
+        assert any("gemini-flash-lite-latest" in u for u in seen_urls)
+    finally:
+        get_settings.cache_clear()
+
+
+def test_gemini_no_failover_after_mutating_tool_executed(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "gemini")
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-failover-key")
+    monkeypatch.setenv("LLM_MODEL", "gemini-primary-test")
+    monkeypatch.setenv("LLM_FALLBACK_MODELS", "gemini-2.5-flash")
+    monkeypatch.setattr(llm_provider.time, "sleep", lambda _s: None)
+    get_settings.cache_clear()
+
+    mutating_calls = []
+    calls = [0]
+
+    def fake_post(self, url, **kwargs):
+        calls[0] += 1
+        if "gemini-2.5-flash" in url:
+            pytest.fail("Must NOT fail over to secondary model after mutating tool succeeded!")
+        if calls[0] == 1:
+            return _mock_response(
+                200,
+                json_body={
+                    "candidates": [{"content": {"parts": [{"functionCall": {"name": "add_to_cart", "args": {"dish_id": "D0001"}}}]}}]
+                },
+            )
+        return _mock_response(503, json_body={"error": {"status": "UNAVAILABLE", "message": "Overloaded"}})
+
+    def fake_exec(name, args):
+        if name in llm_provider.MUTATING_TOOLS:
+            mutating_calls.append(name)
+        return {"ok": True, "item_count": 1}
+
+    monkeypatch.setattr(httpx.Client, "post", fake_post)
+    try:
+        with pytest.raises(LLMProviderError) as exc_info:
+            llm_provider._run_gemini_loop("sys", [{"role": "user", "content": "add"}], [], fake_exec)
+        assert exc_info.value.status_code == 503
+        assert len(mutating_calls) == 1
+    finally:
+        get_settings.cache_clear()
+
+
+def test_gemini_safe_4xx_error_extraction_scrubs_api_key(monkeypatch):
+    monkeypatch.setattr(llm_provider.time, "sleep", lambda _s: pytest.fail("4xx must not retry"))
+    emitted = []
+    monkeypatch.setattr(llm_provider, "emit_event", lambda name, payload, severity="info", **kw: emitted.append((name, payload)))
+
+    secret_key = "AIzaSyFAKE_SUPER_SECRET_KEY_987654"
+    aq_key = "AQ.Ab8RN6FAKE_TEST_TOKEN.12345"
+    long_msg = f"API key not valid: {secret_key} and {aq_key}. " + ("details " * 40)
+    client = MagicMock(spec=httpx.Client)
+    client.post.return_value = _mock_response(
+        403,
+        json_body={"error": {"code": 403, "status": "PERMISSION_DENIED", "message": long_msg}},
+    )
+
+    with pytest.raises(LLMProviderError) as exc_info:
+        _gemini_post_with_retry(
+            client=client,
+            url="https://example.test/gen",
+            headers={"x-goog-api-key": secret_key},
+            payload={},
+            model_name="gemini-flash-lite-latest",
+        )
+    assert client.post.call_count == 1
+    err_text = exc_info.value.message
+    assert "PERMISSION_DENIED" in err_text
+    assert secret_key not in err_text
+    assert aq_key not in err_text
+    assert "[REDACTED]" in err_text
+
+    http_events = [p for n, p in emitted if n == "llm_http_response"]
+    assert len(http_events) == 1
+    assert http_events[0]["error_status"] == "PERMISSION_DENIED"
+    assert secret_key not in http_events[0]["error_message"]
+    assert aq_key not in http_events[0]["error_message"]
+    assert len(http_events[0]["error_message"]) <= 240

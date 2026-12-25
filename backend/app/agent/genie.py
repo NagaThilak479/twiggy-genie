@@ -576,6 +576,78 @@ def _is_ambiguous_bare_dish_order(message: str, query: Optional[str], cuisine: O
     return False
 
 
+def _parse_multi_item_order(message: str) -> List[Tuple[int, str]]:
+    """Parse multi-item orders with explicit per-item quantities.
+
+    Examples:
+    - "2 masala dosa and 1 filter coffee" -> [(2, "masala dosa"), (1, "filter coffee")]
+    - "add 2 rasmalai and 1 fruit custard from Green Cafe 103" -> [(2, "rasmalai"), (1, "fruit custard")]
+    - "order 1 dal tadka, 2 garlic naan" -> [(1, "dal tadka"), (2, "garlic naan")]
+    """
+    t = message.strip()
+    # Strip trailing restaurant / budget / city / delivery clauses before splitting
+    t = re.sub(
+        r"\s+\b(?:from|at)\b\s+[A-Za-z][A-Za-z0-9&\-\s]{1,50}(?=[.!?,]|$)",
+        "",
+        t,
+        flags=re.IGNORECASE,
+    )
+    t = re.sub(
+        r"\s+\b(?:under|below|within|max|budget|upto|up\s+to)\s*[₹rs.\s]*\d{2,5}\b.*$",
+        "",
+        t,
+        flags=re.IGNORECASE,
+    )
+    t = re.sub(
+        r"\s+\b(?:in|near)\s+(?:bengaluru|bangalore|mumbai|delhi|hyderabad|chennai|pune)\b.*$",
+        "",
+        t,
+        flags=re.IGNORECASE,
+    )
+    t = re.sub(
+        r"^(?:please\s+|pls\s+|can\s+you\s+)?(?:order|add|buy|get\s+me|bring|i\s+want|i'd\s+like)\s+",
+        "",
+        t,
+        flags=re.IGNORECASE,
+    )
+    t = re.sub(r"\s+to\s+(?:my\s+)?cart\b[.!?]*$", "", t, flags=re.IGNORECASE)
+    parts = re.split(r"\s*(?:,|&|\band\b|\baur\b|\+)\s*", t, flags=re.IGNORECASE)
+    if len(parts) < 2:
+        return []
+    parsed: List[Tuple[int, str]] = []
+    num_pat = r"(one|two|three|four|five|six|seven|eight|nine|ten|\d{1,2})"
+    for part in parts:
+        p = part.strip(" .!?")
+        m = re.fullmatch(rf"{num_pat}\s+(?:x\s+|plates?\s+of\s+|bowls?\s+of\s+|orders?\s+of\s+)?([a-zA-Z][a-zA-Z\s\-]{{2,40}})", p, re.IGNORECASE)
+        if not m:
+            continue
+        raw_q = m.group(1).lower()
+        qty = WORD_NUMBERS.get(raw_q) if raw_q in WORD_NUMBERS else int(raw_q)
+        dish_phrase = _normalize_dish_query(m.group(2))
+        if dish_phrase and not re.search(r"\b(?:allergic|allergy|minutes?|mins?|rupees?|rs|inr)\b", dish_phrase):
+            parsed.append((max(1, min(50, qty)), dish_phrase))
+    return parsed if len(parsed) >= 2 else []
+
+
+def _detect_group_portion_request(message: str) -> Optional[str]:
+    """Detect group-size orders like 'biryani for four' or 'order dosa for 5 people'
+    that lack an explicit portion/dish count, so we ask instead of silently adding 1.
+    """
+    t = message.strip().lower()
+    if len(_parse_multi_item_order(message)) >= 2:
+        return None
+    # If the user already specified an explicit numeric dish count like "2 biryani for 4", it's clear
+    if re.search(r"\b(?:add|order|buy|get)?\s*(?:\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:plates?|bowls?|orders?|portions?|biryani|dosa|idli|paneer|curry|rice|naan|roti)\b", t):
+        return None
+    m = re.search(
+        r"\bfor\s+(two|three|four|five|six|seven|eight|nine|ten|\d{1,2})(?:\s+(?:people|persons|folks|friends|guests|adults|kids|members|of\s+us))?\b",
+        t,
+    )
+    if not m:
+        return None
+    return m.group(1)
+
+
 def _is_cart_mutation_intent(message: str) -> bool:
     """Return True ONLY when the user explicitly requests ordering or adding to cart.
 
@@ -593,6 +665,8 @@ def _is_cart_mutation_intent(message: str) -> bool:
     if has_discovery and not has_explicit_mutation:
         return False
     if has_explicit_mutation:
+        return True
+    if len(_parse_multi_item_order(message)) >= 2:
         return True
     # Short dish ordering phrasing like "chicken biryani for two" or "add D0001"
     if re.search(r"\bfor\s+(two|three|four|\d+)\b", t):
@@ -1188,6 +1262,149 @@ def _run_local_agent(
             "order_preview": order_preview,
             "requires_confirmation": requires_confirmation,
             "requires_high_value_confirmation": requires_hv_confirm,
+            "state": state,
+        }
+
+    # 7. Group portion clarification ("biryani for four", "order dosa for 5 people")
+    # Never silently add 1 portion when a group size is given without an explicit dish count.
+    group_size = _detect_group_portion_request(message)
+    if group_size and not re.search(r"\bd\d{3,4}\b", t, re.IGNORECASE):
+        _, g_query = _extract_cuisine_and_query(t)
+        item_label = f"**{g_query}**" if g_query else "that dish"
+        return {
+            "reply": (
+                f"Since you're ordering {item_label} for **{group_size}**, how many portions/plates would you like me to add to your cart? "
+                "(Also let me know if you have a preferred restaurant or budget per order.)"
+            ),
+            "needs_clarification": True,
+            "requires_confirmation": False,
+            "state": state,
+        }
+
+    # 7.0 Multi-item order handling (e.g., "2 masala dosa and 1 filter coffee")
+    multi_items = _parse_multi_item_order(message)
+    if len(multi_items) >= 2:
+        m_city = _extract_city(message) or state.get("city") or user.city
+        if _extract_city(message):
+            state["city"] = m_city
+        m_rest_name = _extract_restaurant_name(message)
+        active_ex = [str(x).lower() for x in (state.get("excluded_terms") or []) if x]
+
+        # Resolve target restaurant: explicit name -> current cart -> best open kitchen matching item 1
+        target_rest_id: Optional[str] = None
+        target_rest_name: Optional[str] = None
+        if m_rest_name:
+            m_menu = run_tool("get_menu", {"restaurant_id": m_rest_name, "only_eligible": True})
+            if m_menu.get("ok"):
+                target_rest_id = m_menu["restaurant"]["id"]
+                target_rest_name = m_menu["restaurant"]["name"]
+        else:
+            cur_cart = run_tool("view_cart", {})
+            if cur_cart.get("items") and cur_cart.get("restaurant_id"):
+                target_rest_id = cur_cart["restaurant_id"]
+                target_rest_name = cur_cart.get("restaurant_name")
+
+        if not target_rest_id:
+            # Find the best open city restaurant that carries the most requested items safely
+            candidate_rests: Dict[str, Dict[str, Any]] = {}
+            for _, phrase in multi_items:
+                s_res = run_tool("search_restaurants", {"city": m_city, "query": phrase, "open_only": True, "limit": 5})
+                for r in s_res.get("restaurants", []):
+                    candidate_rests[r["id"]] = r
+            best_score = 0
+            for rid, rinfo in candidate_rests.items():
+                menu_check = run_tool("get_menu", {"restaurant_id": rid, "only_eligible": True})
+                if not menu_check.get("ok"):
+                    continue
+                dishes_avail = menu_check.get("dishes", [])
+                hits = 0
+                for _, phrase in multi_items:
+                    toks = phrase.split()
+                    if any(all(tok in d["name"].lower() for tok in toks) for d in dishes_avail):
+                        hits += 1
+                if hits > best_score:
+                    best_score = hits
+                    target_rest_id = rid
+                    target_rest_name = rinfo.get("name", rid)
+
+        if not target_rest_id:
+            missing_str = ", ".join(f"**{p}**" for _, p in multi_items)
+            return {
+                "reply": f"I couldn't find any open restaurant in **{m_city}** serving {missing_str} matching your `{user_diet}` profile.",
+                "needs_clarification": True,
+                "requires_confirmation": False,
+                "state": state,
+            }
+
+        full_menu = run_tool("get_menu", {"restaurant_id": target_rest_id, "only_eligible": True})
+        menu_dishes = full_menu.get("dishes", []) if full_menu.get("ok") else []
+        target_rest_name = full_menu.get("restaurant", {}).get("name", target_rest_name or target_rest_id)
+
+        added_lines: List[str] = []
+        unavailable_items: List[str] = []
+        last_added_id: Optional[str] = None
+
+        for req_qty, phrase in multi_items:
+            toks = phrase.split()
+            match_dish = next(
+                (
+                    d for d in menu_dishes
+                    if all(tok in d["name"].lower() for tok in toks)
+                    and not any(ex in d["name"].lower() for ex in active_ex)
+                ),
+                None,
+            )
+            if not match_dish:
+                unavailable_items.append(phrase)
+                continue
+            add_r = run_tool("add_to_cart", {"dish_id": match_dish["id"], "quantity": req_qty, "replace_cart": False})
+            if add_r.get("ok"):
+                added_lines.append(f"- **{req_qty}× {match_dish['name']}** (₹{match_dish['price']:.0f} each)")
+                last_added_id = match_dish["id"]
+                recommended_dishes.append(match_dish)
+            else:
+                unavailable_items.append(f"{phrase} ({add_r.get('error', 'unavailable')})")
+
+        if not added_lines:
+            unavail_str = ", ".join(f"**{x}**" for x in unavailable_items)
+            return {
+                "reply": f"None of the requested items ({unavail_str}) are available for your `{user_diet}` profile at **{target_rest_name}**.",
+                "needs_clarification": True,
+                "requires_confirmation": False,
+                "state": state,
+            }
+
+        state["last_added_dish_id"] = last_added_id
+        state.pop("pending_confirmation_id", None)
+        state.pop("pending_hv", None)
+        parts = [f"From **{target_rest_name}**, I added:\n" + "\n".join(added_lines)]
+        if unavailable_items:
+            unavail_str = ", ".join(f"**{u}**" for u in unavailable_items)
+            parts.append(f"⚠️ Not available on this menu: {unavail_str}.")
+        prev_res = run_tool("preview_order", {"override_budget": _is_budget_override_confirm(message)})
+        if prev_res.get("ok"):
+            order_preview = prev_res
+            state["pending_confirmation_id"] = prev_res["confirmation_id"]
+            state["pending_hv"] = bool(prev_res.get("requires_high_value_confirmation"))
+            requires_confirmation = True
+            requires_hv_confirm = bool(prev_res.get("requires_high_value_confirmation"))
+            parts.append(
+                f"**Order Total: ₹{prev_res['total']:.2f}** · ETA ~{prev_res['eta_minutes']} min."
+                + (
+                    "\n\n⚠️ Exceeds ₹2,000 — reply **\"Yes, confirm high value order\"** to place."
+                    if requires_hv_confirm
+                    else "\n\nReply **\"Confirm order\"** when you're ready to place it."
+                )
+            )
+        else:
+            parts.append(f"⚠️ Preview note: {prev_res.get('error')}")
+        return {
+            "reply": "\n\n".join(parts),
+            "recommended_dishes": recommended_dishes,
+            "order_preview": order_preview,
+            "requires_confirmation": requires_confirmation,
+            "requires_high_value_confirmation": requires_hv_confirm,
+            "needs_clarification": bool(unavailable_items),
             "state": state,
         }
 

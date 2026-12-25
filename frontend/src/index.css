@@ -94,11 +94,58 @@ body,
   will-change: transform;
 }
 
+@keyframes leafUnfurl {
+  0% {
+    clip-path: inset(0 100% 0 0);
+    opacity: 0.2;
+    transform: scale(0.96);
+  }
+  65% {
+    clip-path: inset(0 0% 0 0);
+    opacity: 1;
+    transform: scale(1.01);
+  }
+  100% {
+    clip-path: inset(0 0% 0 0);
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes katoriDrop {
+  0% {
+    opacity: 0;
+    transform: translateY(-28px) scale(1.16);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(3px) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-leaf-unfurl {
+  animation: leafUnfurl 0.95s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-katori-drop {
+  opacity: 0;
+  animation: katoriDrop 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-float,
   .animate-fade-up,
-  .typing-dot {
+  .typing-dot,
+  .animate-leaf-unfurl,
+  .animate-katori-drop {
     animation: none !important;
+    opacity: 1 !important;
+    clip-path: none !important;
+    transform: none !important;
   }
 }
 

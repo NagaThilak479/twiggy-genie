@@ -380,6 +380,21 @@ export default function App() {
     }
   };
 
+  const handleOrderCraving = (prompt: string) => {
+    setInput(prompt);
+    setAuthNotice(
+      user
+        ? null
+        : `Sign in or launch an Instant Profile — Genie will be ready with "${prompt}".`
+    );
+    if (user) {
+      navigateTo('app', 'genie');
+    } else {
+      setPendingTab('genie');
+      navigateTo('auth');
+    }
+  };
+
   const handleExploreRestaurants = (cuisine?: string, city?: string) => {
     if (cuisine) setExploreCuisine(cuisine);
     if (city) setExploreCity(city);
@@ -593,6 +608,7 @@ export default function App() {
         user={user}
         onStartOrdering={handleStartOrdering}
         onExploreRestaurants={handleExploreRestaurants}
+        onOrderCraving={handleOrderCraving}
         onOpenSignIn={() => {
           setPendingTab('genie');
           setAuthNotice(null);

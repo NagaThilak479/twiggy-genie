@@ -61,7 +61,8 @@ export const FloatingFoodHero: React.FC<FloatingFoodHeroProps> = ({
             decoding="async"
             style={img.animationDelay ? { animationDelay: img.animationDelay } : undefined}
             className={cn(
-              'absolute select-none object-contain drop-shadow-[0_22px_28px_rgba(20,21,26,0.16)]',
+              'absolute select-none drop-shadow-[0_22px_28px_rgba(20,21,26,0.16)]',
+              !img.className.includes('object-cover') && 'object-contain',
               img.className
             )}
           />

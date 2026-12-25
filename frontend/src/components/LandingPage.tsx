@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { FloatingFoodHero, type FloatingImage } from '@/components/ui/hero-section-7';
 import { DishOrbitCarousel, type Dish as OrbitDish } from '@/components/ui/dish-orbit-carousel';
+import { BananaLeafFeast, type FeastDish } from '@/components/BananaLeafFeast';
 import { getCategoryImage, getRestaurantCoverImage } from '@/lib/cuisineImages';
 import { api } from '@/services/api';
 import type { Restaurant, UserProfile } from '@/types';
@@ -88,43 +89,46 @@ const SHOWCASE_ORBIT_DISHES: OrbitDish[] = [
 
 const HERO_IMAGES: FloatingImage[] = [
   {
-    src: 'https://cdn.21st.dev/assets/mirror/cc/cc7d7fbb538d93322e189b55ae4c6eed95aab7da267a9a095b39216070ef65b0.png',
-    alt: 'A delicious cheeseburger',
+    src: 'https://images.unsplash.com/photo-1668236543090-82eba5ee5976?auto=format&fit=crop&w=420&h=420&q=82',
+    alt: 'Crispy golden Masala Dosa',
     className:
-      'w-24 sm:w-44 md:w-56 lg:w-68 top-2 -left-5 sm:top-10 sm:left-2 md:top-16 md:left-6 lg:left-14 animate-float',
+      'w-24 h-24 sm:w-36 sm:h-36 md:w-44 md:h-44 lg:w-52 lg:h-52 top-4 -left-4 sm:top-12 sm:left-4 md:top-16 md:left-8 lg:left-16 rounded-full object-cover ring-4 ring-white/95 shadow-2xl animate-float',
     animationDelay: '0s',
   },
   {
-    src: 'https://cdn.21st.dev/assets/mirror/95/95bc0d9d69e76d3729ca42f9525bafd449fd27fa41c9393d1deccb85d79b0639.png',
-    alt: 'A bamboo steamer with dumplings',
+    src: 'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?auto=format&fit=crop&w=420&h=420&q=82',
+    alt: 'Aromatic Hyderabadi Biryani',
     className:
-      'w-20 sm:w-36 md:w-48 lg:w-52 top-2 -right-3 sm:top-10 sm:right-4 md:top-14 md:right-8 lg:right-14 animate-float',
-    animationDelay: '1.2s',
+      'w-22 h-22 sm:w-32 sm:h-32 md:w-40 md:h-40 lg:w-48 lg:h-48 top-4 -right-3 sm:top-10 sm:right-5 md:top-16 md:right-10 lg:right-16 rounded-full object-cover ring-4 ring-white/95 shadow-2xl animate-float',
+    animationDelay: '1.1s',
   },
   {
-    src: 'https://cdn.21st.dev/assets/mirror/6e/6e4600ac05444d9dc0396906da4174dcfe42a64c14082d939f0f57cb2ed8113d.png',
-    alt: 'A slice of pizza',
+    src: 'https://images.unsplash.com/photo-1567188040759-fb8a883dc6d8?auto=format&fit=crop&w=420&h=420&q=82',
+    alt: 'Charred Paneer Tikka skewers',
     className:
-      'w-24 sm:w-36 md:w-48 lg:w-56 bottom-2 -right-4 sm:bottom-6 sm:right-6 md:bottom-12 md:right-12 lg:right-20 animate-float',
+      'w-22 h-22 sm:w-32 sm:h-32 md:w-38 md:h-38 lg:w-44 lg:h-44 bottom-4 -right-4 sm:bottom-8 sm:right-8 md:bottom-12 md:right-16 lg:right-24 rounded-full object-cover ring-4 ring-white/95 shadow-2xl animate-float',
     animationDelay: '0.6s',
   },
   {
-    src: 'https://cdn.21st.dev/assets/mirror/8e/8ec4fbab8445c1769d3200d674cd3731a0550b21c87bb8bc6938cb3a05932e5b.png',
-    alt: 'A fresh basil leaf',
-    className: 'w-9 sm:w-10 md:w-12 top-12 sm:top-[13%] left-[44%] sm:left-[24%] md:left-[27%] opacity-90 animate-float hidden md:block',
+    src: 'https://images.unsplash.com/photo-1625220194771-7ebdea0b70b9?auto=format&fit=crop&w=360&h=360&q=82',
+    alt: 'Steamed Indian Veg Momos',
+    className:
+      'w-16 h-16 sm:w-20 sm:h-20 md:w-24 md:h-24 top-12 left-[22%] md:left-[23%] rounded-full object-cover ring-3 ring-white/90 shadow-xl animate-float hidden md:block',
     animationDelay: '1.8s',
   },
   {
-    src: 'https://cdn.21st.dev/assets/mirror/e7/e758e9c35a8360f201c40d0bf3e3433c2b6ff3f759763eb697cbc3803af80e18.png',
-    alt: 'A slice of tomato',
-    className: 'w-8 sm:w-10 top-[56%] right-[14%] sm:right-[20%] hidden sm:block opacity-90 animate-float',
-    animationDelay: '2.4s',
+    src: 'https://images.unsplash.com/photo-1603894584373-5ac82b2ae398?auto=format&fit=crop&w=360&h=360&q=82',
+    alt: 'Rich Paneer Butter Masala bowl',
+    className:
+      'w-14 h-14 sm:w-18 sm:h-18 top-[54%] right-[12%] md:right-[18%] rounded-full object-cover ring-3 ring-white/90 shadow-xl hidden sm:block animate-float',
+    animationDelay: '2.3s',
   },
   {
-    src: 'https://cdn.21st.dev/assets/mirror/e7/e758e9c35a8360f201c40d0bf3e3433c2b6ff3f759763eb697cbc3803af80e18.png',
-    alt: 'A slice of tomato',
-    className: 'w-12 sm:w-16 md:w-20 bottom-6 left-4 sm:bottom-12 sm:left-16 lg:left-24 opacity-95 animate-float',
-    animationDelay: '3s',
+    src: 'https://images.unsplash.com/photo-1551024601-bec78aea704b?auto=format&fit=crop&w=360&h=360&q=82',
+    alt: 'Warm Indian sweet dessert',
+    className:
+      'w-18 h-18 sm:w-24 sm:h-24 md:w-28 md:h-28 bottom-4 left-3 sm:bottom-10 sm:left-12 lg:left-24 rounded-full object-cover ring-4 ring-white/95 shadow-xl animate-float',
+    animationDelay: '2.9s',
   },
 ];
 
@@ -247,6 +251,7 @@ interface Props {
   user: UserProfile | null;
   onStartOrdering: () => void;
   onExploreRestaurants: (cuisine?: string, city?: string) => void;
+  onOrderCraving?: (prompt: string) => void;
   onOpenSignIn: () => void;
   onOpenTab?: (tab: 'genie' | 'explore' | 'orders') => void;
 }
@@ -255,6 +260,7 @@ export const LandingPage: React.FC<Props> = ({
   user,
   onStartOrdering,
   onExploreRestaurants,
+  onOrderCraving,
   onOpenSignIn,
   onOpenTab,
 }) => {
@@ -474,6 +480,18 @@ export const LandingPage: React.FC<Props> = ({
             </div>
           </div>
         </section>
+
+        {/* Banana-Leaf Feast ("Saapadu / Thali") Interactive Showcase */}
+        <BananaLeafFeast
+          onSelectDish={(dish: FeastDish) => {
+            const prompt = `Order ${dish.name} under ₹300`;
+            if (onOrderCraving) {
+              onOrderCraving(prompt);
+            } else {
+              onStartOrdering();
+            }
+          }}
+        />
 
         {/* 3. Featured Dishes — 21st.dev Dish Orbit Carousel (GSAP ScrollTrigger) */}
         <section id="featured-dishes" className="bg-[#FAF6F0]">

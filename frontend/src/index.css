@@ -115,15 +115,48 @@ body,
 @keyframes katoriDrop {
   0% {
     opacity: 0;
-    transform: translateY(-28px) scale(1.16);
+    transform: translateY(-42px) scale(1.24);
   }
-  70% {
+  58% {
     opacity: 1;
-    transform: translateY(3px) scale(0.98);
+    transform: translateY(5px) scale(0.94);
+  }
+  80% {
+    opacity: 1;
+    transform: translateY(-4px) scale(1.04);
   }
   100% {
     opacity: 1;
     transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes katoriSquish {
+  0% {
+    transform: scale(1, 1);
+  }
+  28% {
+    transform: scale(1.18, 0.82);
+  }
+  56% {
+    transform: scale(0.92, 1.1);
+  }
+  78% {
+    transform: scale(1.06, 0.96);
+  }
+  100% {
+    transform: scale(1, 1);
+  }
+}
+
+@keyframes rippleBurst {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.7);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.85);
   }
 }
 
@@ -133,7 +166,15 @@ body,
 
 .animate-katori-drop {
   opacity: 0;
-  animation: katoriDrop 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: katoriDrop 0.62s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+.animate-katori-squish {
+  animation: katoriSquish 0.42s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.animate-ripple-burst {
+  animation: rippleBurst 0.55s ease-out forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -141,7 +182,9 @@ body,
   .animate-fade-up,
   .typing-dot,
   .animate-leaf-unfurl,
-  .animate-katori-drop {
+  .animate-katori-drop,
+  .animate-katori-squish,
+  .animate-ripple-burst {
     animation: none !important;
     opacity: 1 !important;
     clip-path: none !important;
@@ -151,9 +194,9 @@ body,
 
 /* Twiggy Genie theme tokens & sticky-navbar offset for DishOrbitCarousel */
 .twiggy-orbit-carousel.dsh-trk {
-  --color-background: #faf6f0;
+  --color-background: #fffbf5;
   --color-foreground: #14151a;
-  --color-muted-foreground: #646978;
+  --color-muted-foreground: #5a645d;
   --color-primary: #ff5a1f;
 }
 

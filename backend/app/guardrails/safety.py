@@ -30,13 +30,43 @@ ALLERGEN_ALIASES: dict[str, str] = {
     "milk": "dairy",
     "milk_solid": "dairy",
     "milk_solids": "dairy",
+    "doodh": "dairy",
+    "dudh": "dairy",
     "whey": "dairy",
     "casein": "dairy",
     "lactose": "dairy",
     "cheese": "dairy",
     "butter": "dairy",
+    "makkhan": "dairy",
     "cream": "dairy",
+    "malai": "dairy",
     "ghee": "dairy",
+    "paneer": "dairy",
+    "curd": "dairy",
+    "dahi": "dairy",
+    "yogurt": "dairy",
+    "yoghurt": "dairy",
+    "buttermilk": "dairy",
+    "lassi": "dairy",
+    "raita": "dairy",
+    "khoya": "dairy",
+    "chenna": "dairy",
+    "makhani": "dairy",
+    "kheer": "dairy",
+    "rasmalai": "dairy",
+    "gulab_jamun": "dairy",
+    "moongphali": "peanut",
+    "mungfali": "peanut",
+    "kaju": "tree_nut",
+    "badam": "tree_nut",
+    "akhrot": "tree_nut",
+    "pista": "tree_nut",
+    "anda": "egg",
+    "ande": "egg",
+    "gehu": "gluten",
+    "gehun": "gluten",
+    "atta": "gluten",
+    "jhinga": "shellfish",
     "gluten": "gluten",
     "wheat": "gluten",
     "maida": "gluten",
@@ -324,3 +354,58 @@ def wrap_untrusted_data(label: str, text: Optional[str]) -> str:
     """Explicitly fence untrusted catalog strings for LLM prompts."""
     safe = sanitize_untrusted_text(text)
     return f"<untrusted_{label}>{safe}</untrusted_{label}>"
+
+
+def extract_chat_allergens(text: Optional[str]) -> List[str]:
+    """Extract canonical allergens explicitly declared by the user in English or Hinglish.
+
+    Examples matched:
+    - "I am allergic to dairy" / "I'm allergic to peanuts and tree nuts"
+    - "dairy allergy" / "peanut allergy hai" / "lactose intolerant"
+    - "mujhe doodh se allergy hai" / "mujhe peanut se allergy hai"
+    - "doodh nahi le sakta" / "dairy nahi kha sakta"
+    """
+    if not text:
+        return []
+    t = text.lower()
+    clauses: List[str] = []
+
+    # English: "allergic to X", "allergy to X", "have (a/an) X allergy", "intolerant to X"
+    for m in re.finditer(
+        r"\b(?:allergic\s+to|allergy\s+to|intolerant\s+to)\s+([a-z0-9\s,&/-]{2,60}?)(?=[.!?;]|(?:\b(?:so|please|but|and\s+(?:i|order|show|find|add|give|get|want)|now|then)\b)|$)",
+        t,
+    ):
+        clauses.append(m.group(1))
+    for m in re.finditer(
+        r"\b([a-z][a-z_\s-]{1,25}?)\s+(?:allergy|allergies|intolerance)\b",
+        t,
+    ):
+        clauses.append(m.group(1))
+    if re.search(r"\blactose\s+intolerant\b", t):
+        clauses.append("dairy")
+
+    # Hinglish: "<x> se allergy", "mujhe <x> se allergy hai", "<x> nahi le/kha sakta/sakti"
+    for m in re.finditer(
+        r"\b([a-z0-9\s,&/-]{2,40}?)\s+se\s+(?:allergy|problem|dikkat|elergy)\b",
+        t,
+    ):
+        clauses.append(m.group(1))
+    for m in re.finditer(
+        r"\b([a-z][a-z_\s-]{1,25}?)\s+(?:nahi|nhi|na)\s+(?:kha|le|pe|pee)\s+(?:sakta|sakti|sakte|paata|paati)\b",
+        t,
+    ):
+        clauses.append(m.group(1))
+
+    if not clauses:
+        return []
+
+    found: List[str] = []
+    # Match longest aliases first so "tree nut" beats "nut"
+    sorted_aliases = sorted(ALLERGEN_ALIASES.items(), key=lambda kv: -len(kv[0]))
+    for clause in clauses:
+        for alias, canonical in sorted_aliases:
+            phrase = alias.replace("_", " ")
+            if re.search(rf"\b{re.escape(phrase)}\b", clause):
+                if canonical not in found:
+                    found.append(canonical)
+    return found

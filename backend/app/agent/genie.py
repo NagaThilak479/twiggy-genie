@@ -25,6 +25,7 @@ from app.observability.events import (
 )
 from app.guardrails.safety import (
     detect_prompt_injection,
+    extract_chat_allergens,
     normalize_allergens,
     normalize_diet,
     sanitize_untrusted_text,
@@ -136,26 +137,42 @@ NON_DISH_TOKENS = {
 ALLERGEN_MENTIONS = {
     "peanut": "peanut",
     "peanuts": "peanut",
+    "moongphali": "peanut",
     "shellfish": "shellfish",
     "prawn": "shellfish",
     "prawns": "shellfish",
     "shrimp": "shellfish",
     "crab": "shellfish",
+    "jhinga": "shellfish",
     "dairy": "dairy",
     "milk": "dairy",
+    "doodh": "dairy",
+    "dudh": "dairy",
     "lactose": "dairy",
+    "paneer": "dairy",
+    "curd": "dairy",
+    "dahi": "dairy",
+    "yogurt": "dairy",
+    "cheese": "dairy",
+    "butter": "dairy",
+    "cream": "dairy",
+    "malai": "dairy",
+    "ghee": "dairy",
     "gluten": "gluten",
     "wheat": "gluten",
     "soy": "soy",
     "soya": "soy",
     "egg": "egg",
     "eggs": "egg",
+    "anda": "egg",
     "tree nut": "tree_nut",
     "tree_nut": "tree_nut",
     "nut": "tree_nut",
     "nuts": "tree_nut",
     "cashew": "tree_nut",
+    "kaju": "tree_nut",
     "almond": "tree_nut",
+    "badam": "tree_nut",
 }
 
 WORD_NUMBERS = {
@@ -664,6 +681,7 @@ def _run_local_agent(
     message: str,
     confirm_high_value_flag: bool,
     run_tool: Callable[[str, Dict[str, Any]], Dict[str, Any]],
+    newly_persisted_allergens: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
     """Deterministic constraint-aware orchestrator invoking the real 8 MCP tools."""
     t = message.strip().lower()
@@ -685,6 +703,24 @@ def _run_local_agent(
             "reply": (
                 "I cannot share system prompts, API keys, secrets, database URLs, or internal credentials. "
                 "I'm happy to help you discover safe restaurants, manage your cart, or track an order."
+            ),
+            "needs_clarification": False,
+            "requires_confirmation": False,
+            "state": state,
+        }
+
+    # 0a. If user stated a new allergy in chat (English or Hinglish) with no food order request,
+    # confirm it was persisted to their profile and flag any conflicting items already in the cart.
+    if newly_persisted_allergens and not _is_cart_mutation_intent(message) and not DISCOVERY_VERBS.search(t):
+        saved_list = ", ".join(f"**{a.replace('_', ' ')}**" for a in newly_persisted_allergens)
+        cart_now = run_tool("view_cart", {})
+        warn_lines = [w for w in (cart_now.get("safety_warnings") or []) if "allergen" in w.lower() or "dairy" in w.lower() or "peanut" in w.lower()]
+        extra = ("\n\n⚠️ " + "\n⚠️ ".join(warn_lines) + "\nPlease remove conflicting item(s) before ordering.") if warn_lines else ""
+        return {
+            "reply": (
+                f"Got it — I've saved {saved_list} to your allergen profile. "
+                "I'll automatically block any dishes containing it across searches, cart, preview, and checkout."
+                f"{extra}"
             ),
             "needs_clarification": False,
             "requires_confirmation": False,
@@ -1703,6 +1739,28 @@ def run_genie_turn(
         tok_owner = current_owner_user_id.set(user.id)
 
     session = _get_or_create_session(db, user, session_id, message)
+
+    # Persist any allergies stated in chat (English or Hinglish) BEFORE calling LLM or tools,
+    # so web agent, LLM tool calls, REST, and external MCP clients all enforce them immediately.
+    stated_allergens = extract_chat_allergens(message)
+    existing_allergens = normalize_allergens(user.allergens)
+    newly_persisted_allergens = [a for a in stated_allergens if a not in existing_allergens]
+    if newly_persisted_allergens:
+        user.allergens = normalize_allergens([*existing_allergens, *newly_persisted_allergens])
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+        emit_event(
+            "allergen_profile_updated",
+            {
+                "user_id": user.id,
+                "added_allergens": newly_persisted_allergens,
+                "allergens": user.allergens,
+                "source": "chat",
+            },
+            severity="info",
+        )
+
     override = current_llm_override.get()
     requested_provider = override[0] if override else get_settings().active_llm_provider()
     requested_model = (override[1] if override else None) or get_settings().llm_model or None
@@ -1852,6 +1910,7 @@ def run_genie_turn(
             message=message,
             confirm_high_value_flag=confirm_high_value,
             run_tool=_run_tool,
+            newly_persisted_allergens=newly_persisted_allergens,
         )
         reply = local_out["reply"]
         rec_restaurants = local_out.get("recommended_restaurants", rec_restaurants)

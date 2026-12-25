@@ -34,7 +34,7 @@ export const FloatingFoodHero: React.FC<FloatingFoodHeroProps> = ({
   return (
     <section
       className={cn(
-        'relative w-full overflow-hidden bg-[#FFFBF5] text-[#14151A]',
+        'relative w-full overflow-hidden bg-[#FAF6F0] text-[#14151A]',
         'min-h-[580px] sm:min-h-[620px] lg:min-h-[680px]',
         'flex items-center justify-center px-4 sm:px-6 pt-28 pb-24 sm:py-28',
         className
@@ -46,7 +46,7 @@ export const FloatingFoodHero: React.FC<FloatingFoodHeroProps> = ({
         className="pointer-events-none absolute inset-0"
         style={{
           background:
-            'radial-gradient(circle at 50% 42%, rgba(255, 90, 31, 0.14) 0%, rgba(255, 196, 158, 0.12) 32%, rgba(255, 251, 245, 0) 68%)',
+            'radial-gradient(circle at 50% 42%, rgba(255, 90, 31, 0.14) 0%, rgba(255, 196, 158, 0.12) 32%, rgba(250, 246, 240, 0) 68%)',
         }}
       />
 

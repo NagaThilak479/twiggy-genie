@@ -1,0 +1,89 @@
+{
+  "audit_timestamp_utc": "2026-12-25T11:46:00Z",
+  "project": "D:\\Accio\\twiggy-genie",
+  "repository": "https://github.com/NagaThilak479/twiggy-genie.git",
+  "branch": "main",
+  "head_commit": "540a9e6",
+  "verdict": "READY WITH LIMITATIONS",
+  "total_score": 89.0,
+  "max_score": 100,
+  "categories": [
+    {
+      "name": "Authentication & Data Model",
+      "max_points": 10,
+      "score": 9.0,
+      "status": "PASS",
+      "gaps": ["No server-side JWT logout revocation list", "Live PostgreSQL/Neon runtime not exercised locally"]
+    },
+    {
+      "name": "Commerce API",
+      "max_points": 15,
+      "score": 14.5,
+      "status": "PASS",
+      "gaps": ["Dataset v1 has no live kitchen stock/inventory counts (capped at 1..50)"]
+    },
+    {
+      "name": "MCP Server",
+      "max_points": 20,
+      "score": 19.0,
+      "status": "PASS",
+      "gaps": ["Verified on local TCP uvicorn server; deployed public MCP URL not tested"]
+    },
+    {
+      "name": "AI Agent Quality",
+      "max_points": 20,
+      "score": 16.5,
+      "status": "PARTIAL",
+      "gaps": ["Full 40-intent live Gemini eval not completed due to upstream 503/ReadTimeout instability"]
+    },
+    {
+      "name": "Safety & Guardrails",
+      "max_points": 15,
+      "score": 14.0,
+      "status": "PASS",
+      "gaps": ["Dataset v1 lacks full ingredient lists and dish description column"]
+    },
+    {
+      "name": "Evaluation",
+      "max_points": 10,
+      "score": 8.5,
+      "status": "PASS",
+      "gaps": ["Full 40-intent live Gemini report pending stable upstream API"]
+    },
+    {
+      "name": "Engineering",
+      "max_points": 10,
+      "score": 7.5,
+      "status": "PARTIAL",
+      "gaps": ["Docker CLI unavailable locally (BLOCKED)", "Cloud deployment not tested", "No global HTTP rate limiter", "Real physical courier device GPS not tested", "4 minor missing id/name attrs on ExploreView filter inputs (P3)"]
+    }
+  ],
+  "test_summary": {
+    "backend_pytest": { "total": 93, "passed": 93, "failed": 0, "skipped": 0, "warnings": 1, "duration_s": 24.38 },
+    "frontend_build": { "status": "PASS", "modules": 1604, "duration_s": 3.72, "errors": 0 },
+    "npm_audit_prod": { "vulnerabilities": 0 },
+    "mcp_external_sdk": { "total": 14, "passed": 14, "failed": 0 },
+    "local_40_intent_eval": { "total": 40, "passed": 40, "failed": 0, "safety_violations": 0, "avg_latency_ms": 49.5, "cost_usd": 0.0 },
+    "adversarial_eval_suite": { "total": 9, "passed": 9, "failed": 0 },
+    "adversarial_stress_suite": { "total": 19, "passed": 19, "failed": 0 },
+    "chrome_e2e_demo": { "passed": 10, "total": 10, "console_errors": 0, "http_404s": 0, "broken_images": 0 },
+    "chrome_part3_checks": { "passed": 7, "total": 7, "mobile_overflow": false },
+    "docker_build": { "status": "BLOCKED", "reason": "Docker CLI not installed on Windows host" },
+    "production_deployment": { "status": "NOT TESTED" },
+    "real_device_gps": { "status": "NOT TESTED" }
+  },
+  "gps_status": {
+    "demo_simulation": "PASS",
+    "backend_gps_endpoint": "PASS",
+    "live_map_sse_sync": "PASS",
+    "real_device_gps": "NOT TESTED"
+  },
+  "performance_benchmarks_ms": {
+    "health": { "n": 12, "avg_ms": 2.0, "p95_ms": 6.6, "errors": 0 },
+    "search_restaurants": { "n": 10, "avg_ms": 15.5, "p95_ms": 62.1, "errors": 0 },
+    "get_menu_R018": { "n": 10, "avg_ms": 3.0, "p95_ms": 4.2, "errors": 0 },
+    "cart_add_update_remove": { "n": 6, "avg_ms": 25.8, "p95_ms": 35.6, "errors": 0 },
+    "preview_order": { "n": 8, "avg_ms": 9.0, "p95_ms": 13.3, "errors": 0 },
+    "concurrent_5_user_isolation": { "concurrency": 5, "all_isolated": true, "elapsed_ms": 608.9, "throughput_users_per_s": 8.21 }
+  }
+}

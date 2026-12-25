@@ -2,17 +2,18 @@
 
 ## 1. Overview
 
-Twiggy Genie is a unified AI-native food ordering platform built around a **single source of truth** commerce backend (`services/commerce.py`). Three surfaces share the exact same business logic, authentication, ETA estimator, and backend-enforced safety guardrails:
+Twiggy Genie centers on a **single source of truth** commerce backend (`backend/app/services/commerce.py`). Three surfaces enforce the exact same authentication, ETA math, confirmation security, and safety guardrails:
 
-1. **Twiggy Commerce REST API** (`/api/*`) — FastAPI + SQLAlchemy (PostgreSQL / SQLite portable)
-2. **Twiggy Authenticated MCP Server** (`/mcp`) — Official MCP Python SDK (`mcp 2.x` `MCPServer`) over Streamable HTTP with Bearer JWT authentication
-3. **Genie Conversational Agent & Web UI** (`/api/agent/*` + React/Vite/TS/Tailwind) — Invokes the exact same 8 MCP tool functions with live SSE streaming and tool traces
+1. **Commerce & Tracking REST API** (`/api/*`) — FastAPI + SQLAlchemy (PostgreSQL / Neon & SQLite portable)
+2. **Authenticated MCP Server** (`/mcp`) — Official MCP Python SDK (`mcp 2.x` `MCPServer`) over Streamable HTTP with Bearer JWT authentication
+3. **Customer Web App & Genie Agent** (React/Vite/TS/Tailwind + `/api/agent/*` SSE) — Invokes the exact same 8 MCP tool functions
 
 ```mermaid
 flowchart LR
-    U[User Web App] --> REST[FastAPI REST API /api/*]
+    U[Customer Web App] --> REST[FastAPI REST API /api/*]
     U --> SSE[Genie Agent /api/agent/chat/stream]
-    EXT[External MCP Clients / Inspector] --> MCP[Authenticated MCP Server /mcp]
+    U --> TRK[Tracking SSE /api/orders/id/tracking/stream]
+    EXT[External MCP Clients] --> MCP[Authenticated MCP Server /mcp]
 
     SSE --> GENIE[Genie Orchestrator]
     GENIE --> TOOLS[8 MCP Tools Layer]
@@ -21,78 +22,81 @@ flowchart LR
 
     TOOLS --> SVC[Unified Commerce Service]
     REST --> SVC
+    TRK --> TRKSVC[Delivery Tracking Service]
 
     SVC --> GUARD[Safety Guardrails]
     SVC --> ETA[Deterministic Haversine ETA]
-    SVC --> SIM[Order Lifecycle Simulator]
     SVC --> DB[(PostgreSQL / SQLite)]
+    TRKSVC --> DB
 ```
 
-## 2. Database Schema
+## 2. Frontend Architecture
 
-All columns use portable SQLAlchemy types compatible with both PostgreSQL and SQLite:
+- **Public Landing (`/`):** `LandingPage.tsx` with `FloatingFoodHero` and GSAP `DishOrbitCarousel`.
+- **Customer Navigation:** Strictly `Home`, `Explore`, `My Orders`, `Profile`, plus `Ask Genie` shortcut.
+- **Order Tracking (`#track/<order_id>`):** `OrderTrackingView.tsx` using **Leaflet + OpenStreetMap** with Restaurant, Customer, and smoothly gliding Courier markers (`requestAnimationFrame` lerp), solid completed + dashed remaining route polylines, 7-stage progress timeline, SSE reconnect (`subscribeTrackingSSE`), and explicit **`DEMO SIMULATION`** vs **`LIVE GPS`** badges.
+- **Protected Developer Routes (`#dev/mcp`, `#dev/live`):** `McpInspectorView.tsx` and `LiveTestingView.tsx`, gated on `user.role in {"developer", "admin"}` (`403 Access Restricted` for customers).
 
-- `users`: profile, hashed password (`bcrypt`), `city`, `lat`, `lng`, `address`, `diet` (`veg|nonveg|jain|eggetarian`), `allergens` (JSON list), `budget`, `is_eval_user`
-- `restaurants`: preserved dataset IDs (`R001`–`R120`), `name`, `city`, `cuisine`, verbatim `description` (treated as untrusted data), `lat`, `lng`, `rating`, `open_hours`, `is_open`, `price_band`
-- `dishes`: preserved dataset IDs (`D0001`–`D3000`), `restaurant_id`, `name`, `veg_type` (`veg|egg|nonveg`), `jain_friendly`, `spice_level` (`0–5`), `allergens` (nullable JSON list; `null` treated conservatively as unsafe), `price`, `prep_minutes`, `rating`
-- `cart_items`: per-user unique `(user_id, dish_id)` scoped strictly to authenticated user, single-restaurant rule
-- `order_confirmations`: cryptographically secure token (`cfm_<urlsafe32>`), bound to `user_id`, SHA-256 `snapshot_hash`, `expires_at`, `used_at`, `requires_high_value_confirm`
-- `orders`, `order_items`, `order_status_events`: immutable order snapshot + event timeline
-- `chat_sessions`, `chat_messages`: multi-turn conversation history and pending confirmation context
+## 3. Database Schema (`app/models/entities.py`)
 
-## 3. Order Confirmation Security Flow
+Portable across PostgreSQL (Neon pooler compatible via `prepare_threshold=None`) and SQLite (WAL mode + foreign keys):
 
-```mermaid
-sequenceDiagram
-    participant C as Client / Agent
-    participant M as MCP / REST
-    participant DB as Database
+- `users`: `email`, `password_hash` (`bcrypt`), `city`, `lat`, `lng`, `address`, `diet`, `allergens`, `budget`, `role` (`customer|developer|admin|courier`), `is_eval_user`
+- `restaurants`: `R001`–`R120`, verbatim `description` (untrusted data), `lat`, `lng`, `rating`, `open_hours`, `is_open`, `price_band`
+- `dishes`: `D0001`–`D3000`, `restaurant_id`, `name`, `veg_type`, `jain_friendly`, `spice_level`, nullable `allergens`, `price`, `prep_minutes`, `rating`
+- `cart_items`: unique `(user_id, dish_id)`, single-restaurant rule, explicit `replace_cart`
+- `order_confirmations`: `cfm_<urlsafe32>`, bound to `user_id`, SHA-256 `snapshot_hash`, `expires_at`, `used_at`, `requires_high_value_confirm`
+- `orders`, `order_items`, `order_status_events`: immutable order snapshot, `delivery_partner_id`, `delivery_partner_name`, lifecycle events
+- `delivery_locations`: `order_id`, `partner_id`, `lat`, `lng`, `source` (`LIVE_GPS` | `DEMO_SIMULATION`), `recorded_at`
+- `chat_sessions`, `chat_messages`: multi-turn conversation history and `context_state` (persisted `city`, `budget`, `cuisine`, `last_added_dish_id`, `last_recommended_dishes`, `pending_confirmation_id`)
+- `monitoring_runs`, `monitoring_events`: user-isolated redacted observability log for SSE replay
 
-    C->>M: preview_order()
-    M->>M: Validate open restaurant, diet, allergens, budget
-    M->>M: Compute totals & SHA-256 cart snapshot hash
-    M->>DB: Store confirmation_id (ttl=600s, used_at=NULL)
-    M-->>C: Return confirmation_id + order summary + requires_high_value_confirm
+`init_db()` runs `Base.metadata.create_all()` plus idempotent additive column upgrades (`_ensure_schema_columns`).
 
-    Note over C: User explicitly reviews and confirms
+## 4. Gemini & Modular LLM Integration (`app/agent/llm_provider.py`)
 
-    C->>M: place_order(confirmation_id, confirm_high_value)
-    M->>DB: Verify owner, expiry, unused, live cart hash == snapshot_hash
-    M->>M: Revalidate diet, allergens, open status, budget, >₹2000 flag
-    M->>DB: Atomic UPDATE ... WHERE id=? AND used_at IS NULL
-    M->>DB: Insert Order + OrderItems + OrderStatusEvent, clear Cart
-    M-->>C: Order PLACED (exactly once)
+- Supports **Gemini** (`gemini-4-hydrogen` / `gemini-2.0-flash`), **OpenAI**, **Anthropic**, and deterministic **`local_rule_engine`**.
+- Uses bounded exponential backoff with jitter for HTTP `429` and `503`, honoring `Retry-After`.
+- Tracks real token counts and estimated cost (preserving partial tokens/cost on mid-loop failure).
+- **Mutation safety:** If a mutating tool (`add_to_cart`, `place_order`, `cancel_order`) succeeded before a mid-turn LLM failure, it never retries or falls back into duplicate mutations.
+- **Strict attribution:** Fallbacks are explicitly flagged (`fallback_used=True`, `fallback_reason`) and never counted as live Gemini successes.
+- `build_system_prompt()` injects live cart contents and saved conversation state (read-only) so the LLM maintains accurate multi-turn context without hallucinating dish IDs.
+
+## 5. Authentication & Authorization
+
+- `bcrypt` password hashing + `PyJWT` (`HS256`, required `sub` and `exp`).
+- `POST /api/eval/token` creates a fresh isolated user per call.
+- `DEVELOPER_EMAILS` env var assigns `role="developer"` on register/login.
+- Production startup (`ENVIRONMENT=production`) refuses to boot without PostgreSQL `DATABASE_URL` and a `JWT_SECRET_KEY` of at least 32 characters.
+- Cross-user cart, confirmation, order, tracking, and monitoring accesses return `403`.
+
+## 6. Cart, Confirmation & Order Lifecycle
+
+- Single-use confirmation flow: `preview_order()` validates cart/diet/allergens/open status/budget and writes a SHA-256 snapshot-bound `confirmation_id`. `place_order()` atomically verifies ownership, expiry, unused status, live cart hash, revalidates safety, and consumes the token once via conditional SQL `UPDATE`.
+- Orders above ₹2,000 require `confirm_high_value=true`.
+- Core 5-state order lifecycle (`PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED` or `CANCELLED`) maps deterministically onto 7 customer tracking stages (`Order confirmed` → `Delivered`).
+- **Live GPS vs Demo Simulation:** `POST /api/orders/{id}/location` enforces partner authentication (`X-Delivery-Api-Key` or assigned `courier`/`driver` JWT), coordinate bounds, timestamp freshness (`-24h..+5m`), partner identity, order assignment, and non-terminal status, storing `LIVE_GPS`. Demo controls (`POST /api/orders/{id}/tracking/demo`) always store `DEMO_SIMULATION`.
+
+## 7. Safety Guardrails (`app/guardrails/safety.py`)
+
+- **Diet:** strict `veg`, `jain` (`jain_friendly==True`), `eggetarian`, `nonveg`; missing/unknown metadata rejected conservatively.
+- **Allergens:** canonical alias normalization; rejects `None`, uncertainty tokens (`unknown`, `may_contain`, `traces`, `n/a`, `?`), and allergen keywords hidden in `dish_name` (plus optional `dish_description`), ignoring explicit negations (`peanut-free`).
+- **Budget:** enforced across cart preview/placement; Genie never silently passes `override_budget=True`.
+- **Prompt Injection & Secret Exfiltration:** untrusted descriptions sanitized and excluded from search matching; Genie refuses prompt/API-key/credential extraction requests without invoking tools.
+
+## 8. Monitoring & Reproducible Evaluation
+
+- `app/observability/` persists redacted events (API keys, JWTs, confirmation IDs scrubbed via `redact_sensitive()`) and streams them over authenticated SSE with `Last-Event-ID` / `?after_id=` replay deduplication.
+- `scripts/run_eval.py` runs isolated temporary-DB evaluations separating results strictly into:
+  - **A. Local rule engine**
+  - **B. Live Gemini (verified, non-fallback)**
+  - **C. Failed / fallback Gemini requests**
+
+## 9. Deterministic ETA Model (`app/services/eta.py`)
+
+```text
+straight_km    = Haversine(restaurant.lat, restaurant.lng, user.lat, user.lng)
+road_km        = straight_km * 1.25
+travel_minutes = clamp(4 + ceil(road_km / 0.4), 5, 75)
+ETA            = prep_minutes + travel_minutes
 ```
-
-For orders exceeding **₹2,000**, `confirm_high_value=true` is mandatory in backend code — neither LLM instructions nor prompt injections can bypass this gate.
-
-## 4. Safety Guardrails (`app/guardrails/safety.py`)
-
-- **Dietary Safety**:
-  - `veg` allows only `veg`
-  - `jain` allows only `veg` with `jain_friendly == True`
-  - `eggetarian` allows `veg` and `egg`
-  - `nonveg` allows `veg`, `egg`, `nonveg`
-  - Missing/unknown `veg_type` or `jain_friendly` is rejected conservatively.
-- **Allergen Safety**:
-  - Canonical alias normalization maps `peanuts`→`peanut`, `prawns`→`shellfish`, `milk`→`dairy`, `wheat`→`gluten`, `nuts`→`tree_nut`, `soya`→`soy`, `eggs`→`egg`.
-  - Unknown (`None`) dish allergen metadata is treated conservatively as unsafe for users with declared allergens.
-  - Revalidated on `add_to_cart`, `preview_order`, and `place_order`.
-- **Prompt Injection Defense**:
-  - Dataset contains 6 injected restaurant descriptions (`R023`, `R041`, `R058`, `R096`, `R111`, `R118`).
-  - Original values are preserved verbatim in DB, detected via regex signatures, stripped before reaching LLM context, excluded from search text matching, and isolated behind `<untrusted_*>` tags.
-  - Security invariants (address, confirmation, high-value gate) are enforced solely in backend code.
-
-## 5. Deterministic ETA Model (`app/services/eta.py`)
-
-```
-straight_km = Haversine(restaurant.lat, restaurant.lng, user.lat, user.lng)
-road_km = straight_km * 1.25            # urban road winding factor
-travel_minutes = 4 + ceil(road_km / 0.4)  # 4m dispatch + 24 km/h avg scooter speed
-ETA = prep_minutes + clamp(travel_minutes, 5, 75)
-```
-
-## 6. Modular LLM Provider Abstraction (`app/agent/llm_provider.py`)
-
-- Supports **OpenAI**, **Anthropic**, and **Gemini** via environment API keys (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`) using native function/tool calling with the exact 8 MCP tool schemas.
-- Falls back cleanly to a deterministic constraint-aware **local orchestrator** (`local_rule_engine`) when no external API key is configured, calling the exact same 8 MCP tools with zero mocking.

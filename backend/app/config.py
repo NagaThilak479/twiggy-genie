@@ -56,6 +56,14 @@ class Settings(BaseSettings):
 
     # Security / request limits
     max_request_body_bytes: int = 1_048_576  # 1 MB
+    rate_limit_enabled: bool = True
+    rate_limit_auth_per_minute: int = 60
+    rate_limit_agent_per_minute: int = 30
+    rate_limit_orders_per_minute: int = 40
+    # Comma-separated emails automatically granted developer role (for /#dev/mcp & /#dev/live)
+    developer_emails: str = ""
+    # Optional API key for authenticated external delivery-partner GPS devices
+    delivery_partner_api_key: str = ""
 
     # CORS
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000"
@@ -85,6 +93,10 @@ class Settings(BaseSettings):
     def cors_origin_list(self) -> List[str]:
         origins = [o.strip() for o in self.cors_origins.split(",") if o.strip()]
         return origins or ["*"]
+
+    @property
+    def developer_email_set(self) -> set[str]:
+        return {e.strip().lower() for e in self.developer_emails.split(",") if e.strip()}
 
     @property
     def dataset_path(self) -> Path:

@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import threading
+import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Optional
+from typing import Dict, Optional
 
 import bcrypt
 import jwt
@@ -13,9 +15,54 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.database import get_db
-from app.models.entities import User
+from app.models.entities import RevokedToken, User
 
 bearer_scheme = HTTPBearer(auto_error=False)
+
+# Fast in-memory revocation cache synchronized with RevokedToken table
+_revoked_lock = threading.Lock()
+_revoked_cache: Dict[str, datetime] = {}
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def reset_revocation_cache() -> None:
+    with _revoked_lock:
+        _revoked_cache.clear()
+
+
+def revoke_token_jti(jti: str, expires_at: datetime, user_id: Optional[str], db: Session) -> None:
+    """Persist token revocation in DB and update in-memory cache immediately."""
+    exp_naive = expires_at.astimezone(timezone.utc).replace(tzinfo=None) if expires_at.tzinfo else expires_at
+    if not db.get(RevokedToken, jti):
+        db.add(RevokedToken(jti=jti, user_id=user_id, expires_at=exp_naive, revoked_at=_utcnow()))
+        db.commit()
+    now = _utcnow()
+    with _revoked_lock:
+        expired_keys = [k for k, v in _revoked_cache.items() if v <= now]
+        for k in expired_keys:
+            _revoked_cache.pop(k, None)
+        _revoked_cache[jti] = exp_naive
+
+
+def is_token_revoked(jti: Optional[str], db: Session) -> bool:
+    if not jti:
+        return False
+    now = _utcnow()
+    with _revoked_lock:
+        exp = _revoked_cache.get(jti)
+        if exp is not None:
+            if exp > now:
+                return True
+            _revoked_cache.pop(jti, None)
+    row = db.get(RevokedToken, jti)
+    if row is not None and row.expires_at > now:
+        with _revoked_lock:
+            _revoked_cache[jti] = row.expires_at
+        return True
+    return False
 
 
 def hash_password(password: str) -> str:
@@ -36,6 +83,7 @@ def create_access_token(user_id: str, email: Optional[str] = None, expires_minut
     now = datetime.now(timezone.utc)
     payload = {
         "sub": user_id,
+        "jti": uuid.uuid4().hex,
         "iat": int(now.timestamp()),
         "exp": int((now + timedelta(minutes=ttl)).timestamp()),
     }
@@ -70,6 +118,12 @@ def decode_access_token(token: str) -> dict:
 
 def resolve_user_from_token(token: str, db: Session) -> User:
     payload = decode_access_token(token)
+    if is_token_revoked(payload.get("jti"), db):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token has been revoked. Please sign in again.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
     user_id = payload.get("sub")
     if not isinstance(user_id, str) or not user_id.strip():
         raise HTTPException(

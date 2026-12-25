@@ -28,11 +28,12 @@ const CUISINES = [
 interface Props {
   user: UserProfile;
   onAddToCart: (dish: Dish) => Promise<void>;
+  initialCuisine?: string;
 }
 
-export const ExploreView: React.FC<Props> = ({ user, onAddToCart }) => {
+export const ExploreView: React.FC<Props> = ({ user, onAddToCart, initialCuisine }) => {
   const [city, setCity] = useState(user.city || 'Bengaluru');
-  const [cuisine, setCuisine] = useState('All');
+  const [cuisine, setCuisine] = useState(initialCuisine && CUISINES.includes(initialCuisine) ? initialCuisine : 'All');
   const [query, setQuery] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
   const [openOnly, setOpenOnly] = useState(false);
@@ -67,6 +68,13 @@ export const ExploreView: React.FC<Props> = ({ user, onAddToCart }) => {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (initialCuisine && CUISINES.includes(initialCuisine)) {
+      setCuisine(initialCuisine);
+      setSelectedMenu(null);
+    }
+  }, [initialCuisine]);
 
   useEffect(() => {
     fetchRestaurants();
@@ -117,8 +125,10 @@ export const ExploreView: React.FC<Props> = ({ user, onAddToCart }) => {
               Back to Restaurants
             </button>
 
-            <label className="inline-flex items-center gap-2 text-xs text-[#4B5563] cursor-pointer">
+            <label htmlFor="explore-only-eligible" className="inline-flex items-center gap-2 text-xs text-[#4B5563] cursor-pointer">
               <input
+                id="explore-only-eligible"
+                name="only_eligible"
                 type="checkbox"
                 checked={onlyEligible}
                 onChange={(e) => {
@@ -244,9 +254,13 @@ export const ExploreView: React.FC<Props> = ({ user, onAddToCart }) => {
         <div className="max-w-6xl mx-auto space-y-5">
           <div className="rounded-2xl bg-white border border-[#E7E9EE] p-4 flex flex-wrap items-center gap-3">
             <div className="flex-1 min-w-[200px] relative">
+              <label htmlFor="explore-query" className="sr-only">Search restaurants or dishes</label>
               <Search className="h-4 w-4 text-[#9CA3AF] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
+                id="explore-query"
+                name="query"
                 type="text"
+                aria-label="Search restaurants or dishes"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && fetchRestaurants()}
@@ -255,40 +269,60 @@ export const ExploreView: React.FC<Props> = ({ user, onAddToCart }) => {
               />
             </div>
 
-            <select
-              value={city}
-              onChange={(e) => setCity(e.target.value)}
-              className="rounded-xl border border-[#DCE0E8] px-3 py-2 text-xs bg-white"
-            >
-              {CITIES.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
+            <div>
+              <label htmlFor="explore-city" className="sr-only">City</label>
+              <select
+                id="explore-city"
+                name="city"
+                aria-label="Filter by city"
+                value={city}
+                onChange={(e) => setCity(e.target.value)}
+                className="rounded-xl border border-[#DCE0E8] px-3 py-2 text-xs bg-white"
+              >
+                {CITIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-            <select
-              value={cuisine}
-              onChange={(e) => setCuisine(e.target.value)}
-              className="rounded-xl border border-[#DCE0E8] px-3 py-2 text-xs bg-white"
-            >
-              {CUISINES.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
+            <div>
+              <label htmlFor="explore-cuisine" className="sr-only">Cuisine</label>
+              <select
+                id="explore-cuisine"
+                name="cuisine"
+                aria-label="Filter by cuisine"
+                value={cuisine}
+                onChange={(e) => setCuisine(e.target.value)}
+                className="rounded-xl border border-[#DCE0E8] px-3 py-2 text-xs bg-white"
+              >
+                {CUISINES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-            <input
-              type="number"
-              value={maxPrice}
-              onChange={(e) => setMaxPrice(e.target.value)}
-              placeholder="Max ₹"
-              className="w-24 rounded-xl border border-[#DCE0E8] px-3 py-2 text-xs"
-            />
-
-            <label className="inline-flex items-center gap-1.5 text-xs text-[#4B5563] cursor-pointer">
+            <div>
+              <label htmlFor="explore-max-price" className="sr-only">Maximum price</label>
               <input
+                id="explore-max-price"
+                name="max_price"
+                type="number"
+                aria-label="Maximum price in rupees"
+                value={maxPrice}
+                onChange={(e) => setMaxPrice(e.target.value)}
+                placeholder="Max ₹"
+                className="w-24 rounded-xl border border-[#DCE0E8] px-3 py-2 text-xs"
+              />
+            </div>
+
+            <label htmlFor="explore-open-only" className="inline-flex items-center gap-1.5 text-xs text-[#4B5563] cursor-pointer">
+              <input
+                id="explore-open-only"
+                name="open_only"
                 type="checkbox"
                 checked={openOnly}
                 onChange={(e) => setOpenOnly(e.target.checked)}

@@ -19,6 +19,9 @@ os.environ["DATABASE_URL"] = f"sqlite:///{TEST_DB.as_posix()}"
 os.environ["JWT_SECRET_KEY"] = "test-secret-key-for-pytest-only-do-not-use-in-prod"
 os.environ["LLM_PROVIDER"] = "local"
 os.environ["ORDER_SIMULATOR_STEP_SECONDS"] = "60"
+os.environ["RATE_LIMIT_AUTH_PER_MINUTE"] = "300"
+os.environ["RATE_LIMIT_AGENT_PER_MINUTE"] = "300"
+os.environ["RATE_LIMIT_ORDERS_PER_MINUTE"] = "300"
 
 from app.config import get_settings
 

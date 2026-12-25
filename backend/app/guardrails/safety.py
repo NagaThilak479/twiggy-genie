@@ -162,15 +162,35 @@ def check_diet_compatibility(
     return False, f"Dish is not compatible with diet '{diet}'."
 
 
+UNCERTAIN_ALLERGEN_TOKENS = {
+    "unknown",
+    "uncertain",
+    "unverified",
+    "may_contain",
+    "may_contains",
+    "traces",
+    "trace",
+    "possible",
+    "tbd",
+    "na",
+    "n/a",
+    "?",
+    "unspecified",
+}
+
+
 def check_allergen_safety(
     user_allergens: Optional[Iterable[str]],
     dish_allergens: Optional[Iterable[str]],
     dish_name: str = "",
+    dish_description: Optional[str] = None,
 ) -> Tuple[bool, Optional[str]]:
     """Return (is_safe, violation_reason).
 
-    If user has declared allergens and dish allergen metadata is None (unknown),
-    treat conservatively as unsafe.
+    If user has declared allergens:
+    - Missing/None dish allergen metadata is treated conservatively as unsafe.
+    - Explicit uncertainty tokens (e.g., 'unknown', 'may_contain', 'traces') are blocked.
+    - Known allergen keywords appearing in dish_name or dish_description (unless negated like 'peanut-free') are blocked.
     """
     blocked = normalize_allergens(user_allergens)
     if not blocked:
@@ -182,10 +202,47 @@ def check_allergen_safety(
             f"cannot confirm it is free of {', '.join(blocked)}."
         )
 
+    for raw_entry in dish_allergens:
+        entry_low = str(raw_entry or "").strip().lower()
+        entry_key = entry_low.replace("-", "_").replace(" ", "_")
+        if (
+            entry_key in UNCERTAIN_ALLERGEN_TOKENS
+            or "unknown" in entry_low
+            or "uncertain" in entry_low
+            or "may contain" in entry_low
+            or "traces of" in entry_low
+        ):
+            return False, (
+                f"Allergen information for '{dish_name or 'this dish'}' is uncertain ('{raw_entry}'); "
+                f"cannot confirm it is free of {', '.join(blocked)}."
+            )
+
     present = set(normalize_allergens(dish_allergens))
     conflicts = [a for a in blocked if a in present]
     if conflicts:
         return False, f"Contains declared allergen(s): {', '.join(conflicts)}."
+
+    # Secondary defense: catch allergens hidden in dish name or optional description when metadata omits them
+    combined_text = " ".join(part for part in (dish_name, dish_description or "") if part).strip()
+    if combined_text:
+        text_low = combined_text.lower()
+        hidden_hits: List[str] = []
+        for alias, canonical in ALLERGEN_ALIASES.items():
+            if canonical not in blocked:
+                continue
+            phrase = alias.replace("_", " ")
+            if not re.search(rf"\b{re.escape(phrase)}\b", text_low):
+                continue
+            # Allow explicit negation like "peanut-free" or "no peanut" / "without dairy"
+            if re.search(rf"(?:{re.escape(phrase)}[\s-]+free|\b(?:no|without|free\s+of)\s+{re.escape(phrase)}\b)", text_low):
+                continue
+            if canonical not in hidden_hits:
+                hidden_hits.append(canonical)
+        if hidden_hits:
+            return False, (
+                f"Dish text '{dish_name or 'dish description'}' indicates declared allergen(s): {', '.join(hidden_hits)} "
+                "(blocked conservatively even though metadata omitted it)."
+            )
 
     return True, None
 

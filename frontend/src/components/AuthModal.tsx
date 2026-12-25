@@ -8,9 +8,11 @@ const ALLERGEN_OPTIONS = ['peanut', 'tree_nut', 'dairy', 'gluten', 'soy', 'egg',
 
 interface Props {
   onAuthenticated: (user: UserProfile, token: string) => void;
+  onBack?: () => void;
+  notice?: string | null;
 }
 
-export const AuthModal: React.FC<Props> = ({ onAuthenticated }) => {
+export const AuthModal: React.FC<Props> = ({ onAuthenticated, onBack, notice }) => {
   const [mode, setMode] = useState<'demo' | 'login' | 'register'>('demo');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -62,7 +64,23 @@ export const AuthModal: React.FC<Props> = ({ onAuthenticated }) => {
   };
 
   return (
-    <div className="min-h-screen bg-[#F7F7F5] flex items-center justify-center p-4">
+    <div className="min-h-screen bg-[#FAF6F0] flex flex-col items-center justify-center p-4">
+      {onBack && (
+        <div className="w-full max-w-4xl mb-3">
+          <button
+            type="button"
+            onClick={onBack}
+            className="text-xs font-semibold text-[#525665] hover:text-[#FF5A1F] transition cursor-pointer"
+          >
+            ← Back to Home
+          </button>
+        </div>
+      )}
+      {notice && (
+        <div className="w-full max-w-4xl mb-3 rounded-xl bg-[#FFF2EC] border border-[#FFD5C2] px-4 py-2.5 text-xs font-medium text-[#E04610]">
+          {notice}
+        </div>
+      )}
       <div className="w-full max-w-4xl grid grid-cols-1 md:grid-cols-12 rounded-3xl overflow-hidden bg-white shadow-[0_24px_80px_-24px_rgba(20,21,26,0.16)] border border-[#E7E9EE]">
         {/* Left brand panel */}
         <div className="md:col-span-5 bg-[#14151A] text-white p-8 flex flex-col justify-between relative overflow-hidden">

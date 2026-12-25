@@ -2,9 +2,11 @@ services:
   - type: web
     name: twiggy-genie-backend
     runtime: python
-    # Run from repository root so dataset/twiggy_genie_v1 is always in build context
+    plan: free
+    # Run from repository root so dataset/twiggy_genie_v1 is included in build context
     buildCommand: pip install -r backend/requirements.txt
-    startCommand: python backend/scripts/seed_db.py && uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port $PORT
+    # Single worker keeps rate limiter, JWT revocation cache, TrackingHub & SSE ObservabilityHub coherent
+    startCommand: python backend/scripts/seed_db.py && uvicorn app.main:app --app-dir backend --host 0.0.0.0 --port $PORT --workers 1
     healthCheckPath: /health
     envVars:
       - key: PYTHON_VERSION
@@ -13,24 +15,29 @@ services:
         value: production
       - key: AUTO_SEED
         value: "true"
+      # Neon free PostgreSQL connection string (with ?sslmode=require) — set in Render Dashboard
       - key: DATABASE_URL
-        fromDatabase:
-          name: twiggy-genie-db
-          property: connectionString
+        sync: false
+      # Generate a strong random secret (>= 32 chars) in Render Dashboard
       - key: JWT_SECRET_KEY
         generateValue: true
-      # Set this to your deployed Vercel frontend URL (comma-separated if multiple)
+      # Set to your exact deployed Vercel origin (no trailing slash, comma-separated if multiple)
       - key: CORS_ORIGINS
-        value: "https://your-twiggy-genie-frontend.vercel.app"
+        sync: false
+      # Optional: comma-separated developer emails granted access to #dev/mcp & #dev/live
+      - key: DEVELOPER_EMAILS
+        sync: false
+      # Optional: shared key for authenticated external delivery-partner live GPS updates
+      - key: DELIVERY_PARTNER_API_KEY
+        sync: false
+      # LLM provider config (never commit real API keys; set LLM_MODEL in dashboard)
       - key: LLM_PROVIDER
-        value: auto
+        value: gemini
+      - key: LLM_MODEL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
       - key: OPENAI_API_KEY
         sync: false
       - key: ANTHROPIC_API_KEY
         sync: false
-      - key: GEMINI_API_KEY
-        sync: false
-
-databases:
-  - name: twiggy-genie-db
-    plan: free

@@ -79,3 +79,95 @@ body,
 .animate-fade-up {
   animation: fadeSlideUp 0.2s ease-out;
 }
+
+@keyframes float {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-20px);
+  }
+}
+
+.animate-float {
+  animation: float 6s ease-in-out infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-float,
+  .animate-fade-up,
+  .typing-dot {
+    animation: none !important;
+  }
+}
+
+/* Twiggy Genie theme tokens & sticky-navbar offset for DishOrbitCarousel */
+.twiggy-orbit-carousel.dsh-trk {
+  --color-background: #faf6f0;
+  --color-foreground: #14151a;
+  --color-muted-foreground: #646978;
+  --color-primary: #ff5a1f;
+}
+
+.twiggy-orbit-carousel .dsh-root {
+  top: 64px;
+}
+
+.twiggy-orbit-carousel .dsh-orbit > img,
+.twiggy-orbit-carousel .dsh-th img {
+  border-radius: 9999px;
+  object-fit: cover;
+  border: 3px solid rgba(255, 255, 255, 0.92);
+}
+
+/* Keep rating score neatly inside the accent badge on desktop & mobile */
+.twiggy-orbit-carousel .dsh-badge {
+  width: 78px;
+  height: 58px;
+  border-radius: 14px;
+}
+.twiggy-orbit-carousel .dsh-badge svg {
+  left: auto;
+  right: 10px;
+  bottom: 10px;
+}
+.twiggy-orbit-carousel .dsh-num {
+  left: 12px;
+  top: 10px;
+  font-size: 30px;
+  line-height: 1;
+}
+.twiggy-orbit-carousel .dsh-rate {
+  height: 58px;
+  margin-left: 0;
+}
+
+/* Ensure the full dish card & Like button remain visible on narrow mobile screens */
+@media (max-width: 639px) {
+  .twiggy-orbit-carousel .dsh-canvas {
+    padding: 8px 16px 20px;
+  }
+  .twiggy-orbit-carousel .dsh-plates {
+    width: min(44vw, 24svh);
+    height: min(44vw, 24svh);
+  }
+  .twiggy-orbit-carousel .dsh-head {
+    height: 98px;
+    margin-top: 6px;
+  }
+  .twiggy-orbit-carousel .dsh-acts {
+    margin-top: 2px;
+    gap: 28px;
+  }
+  .twiggy-orbit-carousel .dsh-card {
+    margin-top: 10px;
+    padding: 14px 16px 16px;
+  }
+  .twiggy-orbit-carousel .dsh-tabs {
+    margin-bottom: 12px;
+  }
+  .twiggy-orbit-carousel .dsh-react {
+    margin-top: 12px;
+  }
+}

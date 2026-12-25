@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   Clock,
   FastForward,
+  Navigation,
   Package,
   RefreshCw,
   XCircle,
@@ -12,7 +13,11 @@ import { api } from '../services/api';
 
 const LIFECYCLE = ['PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED'];
 
-export const OrdersView: React.FC = () => {
+interface OrdersViewProps {
+  onTrackOrder: (orderId: string) => void;
+}
+
+export const OrdersView: React.FC<OrdersViewProps> = ({ onTrackOrder }) => {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -55,19 +60,19 @@ export const OrdersView: React.FC = () => {
   };
 
   return (
-    <div className="h-full overflow-y-auto p-6">
+    <div className="h-full overflow-y-auto bg-[#FAF6F0] p-4 sm:p-6">
       <div className="max-w-4xl mx-auto space-y-5">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-3">
           <div>
-            <h2 className="font-display text-xl font-bold text-[#14151A]">Orders & Live Tracking</h2>
+            <h2 className="font-display text-xl font-bold text-[#14151A]">My Orders</h2>
             <p className="text-xs text-[#646978]">
-              Deterministic lifecycle simulator: PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED
+              Track active deliveries live on the map or review past orders.
             </p>
           </div>
           <button
             type="button"
             onClick={load}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#DCE0E8] bg-white text-xs font-semibold hover:bg-[#FAFAFC] cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[#E5DDD2] bg-white text-xs font-semibold hover:border-[#FF5A1F] cursor-pointer"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             Refresh
@@ -130,22 +135,30 @@ export const OrdersView: React.FC = () => {
 
                     <div className="text-right">
                       <div className="font-display text-lg font-bold text-[#14151A]">₹{o.total.toFixed(2)}</div>
-                      <div className="flex items-center gap-2 mt-2">
+                      <div className="flex flex-wrap items-center justify-end gap-2 mt-2">
+                        <button
+                          type="button"
+                          onClick={() => onTrackOrder(o.id)}
+                          className="inline-flex items-center gap-1.5 rounded-full bg-[#FF5A1F] hover:bg-[#E04610] text-white px-3.5 py-1.5 text-[11px] font-semibold shadow-xs cursor-pointer"
+                        >
+                          <Navigation className="h-3 w-3" />
+                          Track Order
+                        </button>
                         {canAdvance && (
                           <button
                             type="button"
                             onClick={() => handleAdvance(o.id)}
-                            className="inline-flex items-center gap-1 rounded-lg bg-[#14151A] hover:bg-[#2A2E3A] text-white px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer"
+                            className="inline-flex items-center gap-1 rounded-full bg-[#14151A] hover:bg-[#2A2E3A] text-white px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer"
                           >
                             <FastForward className="h-3 w-3" />
-                            Advance Step
+                            Next Stage
                           </button>
                         )}
                         {canCancel && (
                           <button
                             type="button"
                             onClick={() => handleCancel(o.id)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer"
+                            className="inline-flex items-center gap-1 rounded-full border border-rose-200 text-rose-700 hover:bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer"
                           >
                             <XCircle className="h-3 w-3" />
                             Cancel
@@ -168,7 +181,14 @@ export const OrdersView: React.FC = () => {
                                 done ? 'text-[#14151A]' : 'text-[#9CA3AF]'
                               }`}
                             >
-                              {step.replace(/_/g, ' ')}
+                              {step === 'OUT_FOR_DELIVERY' ? (
+                                <>
+                                  <span className="sm:hidden">ON WAY</span>
+                                  <span className="hidden sm:inline">OUT FOR DELIVERY</span>
+                                </>
+                              ) : (
+                                step.replace(/_/g, ' ')
+                              )}
                             </div>
                           </div>
                         );

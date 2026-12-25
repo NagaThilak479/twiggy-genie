@@ -1,0 +1,11 @@
+# Twiggy Genie — Remaining Limitations & Blockers
+
+1. **Docker Image Build (`BLOCKED` — Environment):** `Dockerfile` includes non-root execution (`uid 1000`), single-worker Uvicorn on `0.0.0.0:7860`, idempotent seeding, and a Python-stdlib `HEALTHCHECK`, but Docker CLI is not installed on this Windows host. Verify the build on Hugging Face Spaces or a Docker-enabled host.
+2. **Production Cloud Deployment (`NOT TESTED` — External Infra):** Neon PostgreSQL (`prepare_threshold=None` pooler support is unit-tested), Hugging Face Spaces backend/MCP, and Vercel frontend have not been deployed or smoke-tested live in this session.
+3. **Real Physical Delivery Partner GPS (`NOT TESTED` — Hardware/App):** `POST /api/orders/{id}/location` (`LIVE_GPS`) enforces partner auth, assignment, coordinate bounds, timestamp freshness, and non-terminal status (verified by pytest + HTTP probes), but no physical mobile courier app exists. The web demo runs strictly in clearly labeled **`DEMO SIMULATION`** mode.
+4. **Full 40-Intent Live Gemini Evaluation (`PARTIAL / BLOCKED` — Upstream API):** Upstream Google AI Studio `gemini-4-hydrogen` shows intermittent `HTTP 503` and `ReadTimeout` (`35s`). All retry/deadline/empty-response/duplicate-tool/fallback safeguards are verified, and 3/3 live turns succeeded in the Chrome demo, but a full 40-intent live Gemini batch was not run.
+5. **Distributed Rate Limiting:** Current sliding-window rate limiter is in-memory per process (ideal for single-worker Hugging Face Spaces / hackathon demos). For horizontally scaled multi-worker deployments, back it with Redis or edge gateway throttling.
+6. **Dataset Metadata Scope:** `dataset/twiggy_genie_v1/dishes.json` lacks a dish `description` / full ingredient list and live kitchen inventory counts (quantity capped at `1..50`). Allergen safety checks structured `dish_allergens`, uncertainty tokens, `dish_name`, and forward-compatible optional `dish_description`.
+7. **Minor Cosmetic / DevTools Nits (P3):**
+   - At `360px` width in `OrdersView`, `ACCEPTED` / `PREPARING` / `DELIVERED` slightly truncate (`ACCEPT...`, `PREPARI...`, `DELIVER...`), though `ON WAY` fits cleanly with zero overflow.
+   - Chrome DevTools noted 2 minor label hints + 1 autocomplete hint inside the Auth/Profile modals after logout (non-blocking).

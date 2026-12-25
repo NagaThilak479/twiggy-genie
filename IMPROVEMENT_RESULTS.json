@@ -1,0 +1,48 @@
+{
+  "sprint_timestamp_utc": "2026-12-25T11:53:00Z",
+  "baseline_score": 89.0,
+  "updated_score": 92.0,
+  "delta": 3.0,
+  "max_score": 100,
+  "verdict": "READY WITH LIMITATIONS",
+  "categories": [
+    { "name": "Authentication & Data Model", "max": 10, "before": 9.0, "after": 9.5, "delta": 0.5, "evidence": "Immediate DB+cache JWT logout revocation (POST /api/auth/logout), verified 401 on REST & MCP after cache reset" },
+    { "name": "Commerce API", "max": 15, "before": 14.5, "after": 14.5, "delta": 0.0, "evidence": "All commerce & currency tests pass; v1 dataset has no live kitchen stock counts" },
+    { "name": "MCP Server", "max": 20, "before": 19.0, "after": 19.0, "delta": 0.0, "evidence": "14/14 external TCP SDK checks pass; revoked tokens now rejected on /mcp; public deployed URL untested" },
+    { "name": "AI Agent Quality", "max": 20, "before": 16.5, "after": 17.5, "delta": 1.0, "evidence": "75s turn deadline, empty_response error handling, non-dict arg guard, duplicate mutating call blocking, retry/round telemetry" },
+    { "name": "Safety & Guardrails", "max": 15, "before": 14.0, "after": 14.5, "delta": 0.5, "evidence": "Sliding-window rate limiter (429 + Retry-After, spoof-resistant), verified-sub/IP keying, all 9/9 + 19/19 adversarial tests pass" },
+    { "name": "Evaluation", "max": 10, "before": 8.5, "after": 8.5, "delta": 0.0, "evidence": "40/40 isolated local eval (50.1ms, 0 violations); full 40-intent live Gemini pending upstream stability" },
+    { "name": "Engineering", "max": 10, "before": 7.5, "after": 8.5, "delta": 1.0, "evidence": "97/97 pytest with 0 warnings, global safe 500 JSON handler, Dockerfile HEALTHCHECK, 0 Explore a11y hints, ProfileModal dialog/Escape, 5/5 viewport overflow PASS" }
+  ],
+  "regression_results": {
+    "backend_pytest": { "total": 97, "passed": 97, "failed": 0, "skipped": 0, "warnings": 0, "duration_s": 25.38 },
+    "frontend_build": { "status": "PASS", "modules": 1604, "duration_s": 3.69, "errors": 0 },
+    "npm_audit_prod": { "vulnerabilities": 0 },
+    "mcp_external_sdk": { "total": 14, "passed": 14, "failed": 0 },
+    "local_40_intent_eval": { "total": 40, "passed": 40, "failed": 0, "safety_violations": 0, "avg_latency_ms": 50.1, "cost_usd": 0.0 },
+    "adversarial_eval_suite": { "total": 9, "passed": 9, "failed": 0 },
+    "chrome_sprint_checks": { "passed": 6, "total": 6, "viewports_checked": ["1440x900", "1024x768", "768x1024", "390x844", "360x800"], "horizontal_overflow": false, "console_errors": 0, "http_404s": 0 },
+    "docker_build": { "status": "BLOCKED", "reason": "Docker CLI not installed locally" },
+    "production_deployment": { "status": "NOT TESTED" },
+    "real_device_gps": { "status": "NOT TESTED" }
+  },
+  "files_changed": [
+    "backend/app/auth/rate_limit.py",
+    "backend/app/auth/security.py",
+    "backend/app/config.py",
+    "backend/app/main.py",
+    "backend/app/models/entities.py",
+    "backend/app/routers/auth.py",
+    "backend/app/agent/llm_provider.py",
+    "backend/app/agent/genie.py",
+    "backend/tests/conftest.py",
+    "backend/tests/test_release_audit_security.py",
+    "backend/tests/test_rate_limiting_and_jwt_revocation.py",
+    "frontend/src/services/api.ts",
+    "frontend/src/App.tsx",
+    "frontend/src/components/ExploreView.tsx",
+    "frontend/src/components/OrdersView.tsx",
+    "frontend/src/components/ProfileModal.tsx",
+    "Dockerfile"
+  ]
+}

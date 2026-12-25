@@ -5,17 +5,23 @@ from __future__ import annotations
 import secrets
 import uuid
 
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth.security import (
+    bearer_scheme,
     create_access_token,
+    decode_access_token,
     get_current_user,
     hash_password,
+    revoke_token_jti,
     verify_password,
 )
-from app.config import CITY_DEFAULT_COORDS
+from app.config import CITY_DEFAULT_COORDS, get_settings
 from app.database import get_db
 from app.guardrails.safety import normalize_allergens, normalize_diet
 from app.models.entities import User
@@ -52,6 +58,7 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)) -> TokenRe
         )
 
     lat, lng = _city_coords(payload.city, payload.lat, payload.lng)
+    assigned_role = "developer" if email in get_settings().developer_email_set else "customer"
     user = User(
         email=email,
         name=payload.name.strip(),
@@ -64,6 +71,7 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)) -> TokenRe
         allergens=normalize_allergens(payload.allergens),
         budget=payload.budget,
         is_eval_user=False,
+        role=assigned_role,
     )
     db.add(user)
     db.commit()
@@ -87,12 +95,34 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse
             detail="Invalid email or password.",
         )
 
+    if email in get_settings().developer_email_set and user.role == "customer":
+        user.role = "developer"
+        db.commit()
+        db.refresh(user)
+
     token = create_access_token(user_id=user.id, email=user.email)
     return TokenResponse(
         access_token=token,
         token=token,
         user=UserProfileOut.model_validate(user),
     )
+
+
+@router.post("/auth/logout")
+def logout(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Revoke the caller's current JWT immediately."""
+    if credentials and credentials.credentials:
+        payload = decode_access_token(credentials.credentials)
+        jti = payload.get("jti")
+        exp_ts = payload.get("exp")
+        if jti and exp_ts:
+            exp_dt = datetime.fromtimestamp(int(exp_ts), tz=timezone.utc)
+            revoke_token_jti(jti=str(jti), expires_at=exp_dt, user_id=current_user.id, db=db)
+    return {"ok": True, "message": "Signed out and token revoked."}
 
 
 @router.get("/auth/me", response_model=UserProfileOut)

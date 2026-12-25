@@ -6,8 +6,10 @@ import type {
   Order,
   OrderPreview,
   OrderTrack,
+  OrderTrackingSnapshot,
   Restaurant,
   ToolTraceItem,
+  TrackingLocationEvent,
   UserProfile,
 } from '../types';
 
@@ -93,6 +95,9 @@ export const api = {
       body: JSON.stringify({ email, password }),
     }),
 
+  logout: () =>
+    request<{ ok: boolean; message: string }>('/api/auth/logout', { method: 'POST' }),
+
   evalToken: (payload: { diet: DietType; allergens: string[]; city: string; budget?: number }) =>
     request<{ token: string }>('/api/eval/token', {
       method: 'POST',
@@ -159,6 +164,21 @@ export const api = {
       `/api/orders/${encodeURIComponent(orderId)}/cancel`,
       { method: 'POST', body: JSON.stringify({ reason }) }
     ),
+
+  getOrderTracking: (orderId: string) =>
+    request<OrderTrackingSnapshot>(`/api/orders/${encodeURIComponent(orderId)}/tracking`),
+
+  controlDemoTracking: (orderId: string, action: 'start' | 'step' | 'stop', stepSeconds = 2.0) =>
+    request<{
+      ok: boolean;
+      action: string;
+      source: 'DEMO_SIMULATION';
+      location?: TrackingLocationEvent;
+      snapshot: OrderTrackingSnapshot;
+    }>(`/api/orders/${encodeURIComponent(orderId)}/tracking/demo`, {
+      method: 'POST',
+      body: JSON.stringify({ action, step_seconds: stepSeconds }),
+    }),
 
   callMcpRaw: async (method: string, params: Record<string, unknown> = {}) => {
     const token = getStoredToken();
@@ -444,6 +464,92 @@ export async function streamGenieChat(
       }
     }
   }
+}
+
+export function subscribeTrackingSSE(
+  orderId: string,
+  afterId: number,
+  onLocation: (ev: TrackingLocationEvent) => void,
+  onStateChange: (state: 'connected' | 'reconnecting' | 'closed') => void
+): () => void {
+  let cancelled = false;
+  let lastId = afterId;
+  let controller: AbortController | null = null;
+  let retryTimer: number | null = null;
+
+  const connect = async () => {
+    if (cancelled) return;
+    controller = new AbortController();
+    const token = getStoredToken();
+    try {
+      const res = await fetch(
+        `${API_BASE}/api/orders/${encodeURIComponent(orderId)}/tracking/stream?after_id=${lastId}`,
+        {
+          headers: {
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            ...(lastId > 0 ? { 'Last-Event-ID': String(lastId) } : {}),
+          },
+          signal: controller.signal,
+        }
+      );
+      if (!res.ok || !res.body) {
+        if (!cancelled) {
+          onStateChange('reconnecting');
+          retryTimer = window.setTimeout(connect, 2500);
+        }
+        return;
+      }
+      onStateChange('connected');
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+
+      while (!cancelled) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const blocks = buffer.split('\n\n');
+        buffer = blocks.pop() || '';
+
+        for (const block of blocks) {
+          if (!block.trim() || block.trim().startsWith(':')) continue;
+          let dataStr = '';
+          for (const line of block.split('\n')) {
+            if (line.startsWith('data:')) dataStr += line.slice(5).trim();
+          }
+          if (!dataStr) continue;
+          try {
+            const parsed = JSON.parse(dataStr) as TrackingLocationEvent;
+            if (parsed.id > lastId) {
+              lastId = parsed.id;
+              onLocation(parsed);
+            }
+          } catch {
+            // ignore malformed chunk
+          }
+        }
+      }
+      if (!cancelled) {
+        onStateChange('reconnecting');
+        retryTimer = window.setTimeout(connect, 2000);
+      }
+    } catch {
+      if (!cancelled) {
+        onStateChange('reconnecting');
+        retryTimer = window.setTimeout(connect, 2500);
+      }
+    }
+  };
+
+  connect();
+
+  return () => {
+    cancelled = true;
+    if (retryTimer !== null) window.clearTimeout(retryTimer);
+    controller?.abort();
+    onStateChange('closed');
+  };
 }
 
 export { ApiError };

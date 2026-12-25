@@ -1,0 +1,110 @@
+{
+  "generated_at": "2026-12-25T17:52:00+05:30",
+  "repository": "https://github.com/NagaThilak479/twiggy-genie.git",
+  "branch": "main",
+  "head_commit": "540a9e6",
+  "uncommitted_changes_present": true,
+  "modified_file_count": 29,
+  "overall_status": "BLOCKED",
+  "blocker_phase": "PHASE_1_ACCOUNT_ELIGIBILITY",
+  "paid_billing_linked": false,
+  "paid_project_created": false,
+  "credit_card_entered": false,
+  "actual_cost_usd": 0.0,
+  "urls": {
+    "backend_public_url": null,
+    "frontend_public_url": null,
+    "mcp_public_url": null,
+    "health_public_url": null,
+    "local_backend_url": "http://127.0.0.1:8000",
+    "local_frontend_url": "http://127.0.0.1:5173/"
+  },
+  "cloud": {
+    "provider": "google_cloud_starter_tier_via_antigravity_apps",
+    "account_connected": false,
+    "eligibility_verified": false,
+    "project_id": null,
+    "assigned_region": null,
+    "custom_env_vars_supported": null,
+    "secret_manager_available_on_starter_tier": false,
+    "max_instances_per_service": 1,
+    "max_live_apps": 10
+  },
+  "clis_available_locally": {
+    "gcloud": false,
+    "vercel": false,
+    "railway": false,
+    "agy": false,
+    "docker": false,
+    "git": true,
+    "node": true,
+    "npm": true,
+    "python": true
+  },
+  "installed_auth_plugins": [],
+  "marketplace_plugins_needed": [
+    "antigravity-plugins-official/plugin/google-cloud-developer",
+    "antigravity-plugins-partners/plugin/vercel-plugin"
+  ],
+  "phase_results": {
+    "phase_1_account_eligibility": {
+      "status": "BLOCKED",
+      "reason": "No Google Cloud plugin/account signed in and no gcloud/agy/vercel/railway/docker CLI installed locally."
+    },
+    "phase_2_repository_audit": {
+      "status": "PASS",
+      "checks": {
+        "dockerfile_binds_0_0_0_0": true,
+        "dockerfile_respects_port": true,
+        "dockerfile_single_worker": true,
+        "dockerfile_non_root": true,
+        "dockerfile_healthcheck": true,
+        "prod_requires_postgresql": true,
+        "prod_rejects_sqlite": true,
+        "prod_requires_jwt_secret_32_plus": true,
+        "neon_psycopg3_prepare_threshold_none": true,
+        "seed_idempotent_advisory_lock": true,
+        "dockerignore_excludes_env_and_sqlite": true,
+        "git_tracks_no_env_or_db": true,
+        "frontend_hardcoded_localhost_count": 0,
+        "frontend_vercel_json_exists": true,
+        "mcp_stateless_http": true,
+        "mcp_json_response": true,
+        "sse_no_buffering_headers": true,
+        "local_health_check_ok": true,
+        "local_restaurants": 120,
+        "local_dishes": 3000,
+        "local_mcp_tool_count": 8
+      }
+    },
+    "phase_3_backend_deploy": {
+      "status": "BLOCKED",
+      "reason": "Awaits Phase 1 account connection, custom env-var check, and Neon DATABASE_URL configured in host UI."
+    },
+    "phase_4_frontend_deploy": {
+      "status": "BLOCKED",
+      "reason": "Awaits deployed backend HTTPS URL and Vercel / Antigravity Apps auth."
+    },
+    "phase_5_public_e2e_testing": {
+      "status": "NOT_TESTED",
+      "reason": "No public URLs exist yet."
+    }
+  },
+  "env_var_status_local_names_only": {
+    "DATABASE_URL": "sqlite_local_only",
+    "JWT_SECRET_KEY": "set_len_39",
+    "GEMINI_API_KEY": "set_len_53",
+    "LLM_PROVIDER": "gemini",
+    "LLM_MODEL": "gemini-4-hydrogen",
+    "ANTHROPIC_API_KEY": "unset",
+    "VITE_API_BASE_URL": "set_redacted"
+  },
+  "prior_local_verified_baseline": {
+    "note": "Carried from prior verified sprint reports; not re-executed in this deployment audit.",
+    "backend_pytest": "97 passed, 0 failed, 0 skipped, 0 warnings",
+    "local_eval_40": "40/40 passed",
+    "mcp_external_sdk": "14/14 passed",
+    "frontend_build": "passed (vite build)"
+  }
+}
+

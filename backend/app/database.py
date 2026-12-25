@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Generator
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
@@ -65,8 +65,28 @@ def get_db() -> Generator[Session, None, None]:
         db.close()
 
 
+def _ensure_schema_columns(target_engine: Engine) -> None:
+    """Idempotently add newly introduced nullable/defaulted columns on existing DBs."""
+    migrations = [
+        ("users", "role", "VARCHAR(32) NOT NULL DEFAULT 'customer'"),
+        ("orders", "delivery_partner_id", "VARCHAR(64)"),
+        ("orders", "delivery_partner_name", "VARCHAR(120)"),
+    ]
+    insp = inspect(target_engine)
+    tables = set(insp.get_table_names())
+    with target_engine.begin() as conn:
+        for table, col, ddl in migrations:
+            if table not in tables:
+                continue
+            existing = {c["name"] for c in insp.get_columns(table)}
+            if col not in existing:
+                conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}"))
+
+
 def init_db(target_engine: Engine | None = None) -> None:
-    """Create all tables if they do not exist."""
+    """Create all tables if they do not exist and apply safe additive column upgrades."""
     from app.models import entities  # noqa: F401
 
-    Base.metadata.create_all(bind=target_engine or engine)
+    eng = target_engine or engine
+    Base.metadata.create_all(bind=eng)
+    _ensure_schema_columns(eng)

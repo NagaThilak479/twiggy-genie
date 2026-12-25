@@ -21,6 +21,14 @@ export const ProfileModal: React.FC<Props> = ({ user, onClose, onUpdated }) => {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  React.useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
   const toggleAllergen = (a: string) =>
     setAllergens((prev) => (prev.includes(a) ? prev.filter((x) => x !== a) : [...prev, a]));
 
@@ -46,11 +54,21 @@ export const ProfileModal: React.FC<Props> = ({ user, onClose, onUpdated }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div
+      className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="profile-modal-title"
+    >
       <div className="w-full max-w-md rounded-2xl bg-white shadow-2xl border border-[#E7E9EE] overflow-hidden animate-fade-up">
         <div className="flex items-center justify-between px-5 py-4 border-b border-[#E7E9EE]">
-          <h3 className="font-display font-bold text-base">Dietary & Delivery Profile</h3>
-          <button type="button" onClick={onClose} className="p-1 rounded-lg hover:bg-[#F3F4F6] cursor-pointer">
+          <h3 id="profile-modal-title" className="font-display font-bold text-base">Dietary & Delivery Profile</h3>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close profile dialog"
+            className="p-1 rounded-lg hover:bg-[#F3F4F6] cursor-pointer"
+          >
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -58,8 +76,10 @@ export const ProfileModal: React.FC<Props> = ({ user, onClose, onUpdated }) => {
         <form onSubmit={handleSave} className="p-5 space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium text-[#374151] mb-1">City</label>
+              <label htmlFor="profile-city" className="block text-xs font-medium text-[#374151] mb-1">City</label>
               <select
+                id="profile-city"
+                name="city"
                 value={city}
                 onChange={(e) => setCity(e.target.value)}
                 className="w-full rounded-xl border border-[#DCE0E8] px-3 py-2 text-sm bg-white"
@@ -72,8 +92,10 @@ export const ProfileModal: React.FC<Props> = ({ user, onClose, onUpdated }) => {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#374151] mb-1">Budget Limit (₹)</label>
+              <label htmlFor="profile-budget" className="block text-xs font-medium text-[#374151] mb-1">Budget Limit (₹)</label>
               <input
+                id="profile-budget"
+                name="budget"
                 type="number"
                 min={50}
                 value={budget}
@@ -85,8 +107,10 @@ export const ProfileModal: React.FC<Props> = ({ user, onClose, onUpdated }) => {
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-[#374151] mb-1">Delivery Address</label>
+            <label htmlFor="profile-address" className="block text-xs font-medium text-[#374151] mb-1">Delivery Address</label>
             <input
+              id="profile-address"
+              name="address"
               type="text"
               value={address}
               onChange={(e) => setAddress(e.target.value)}

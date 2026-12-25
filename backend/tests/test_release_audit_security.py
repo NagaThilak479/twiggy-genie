@@ -22,10 +22,10 @@ def test_jwt_tampering_alg_none_expired_and_invalid_sub(client):
     alg_none = f"{hdr}.{pld}."
     assert client.get("/api/profile", headers={"Authorization": f"Bearer {alg_none}"}).status_code == 401
 
-    # 2. Wrong secret signature rejected
+    # 2. Wrong secret signature rejected (32+ byte secret avoids RFC 7518 short-key warning)
     wrong_sig = jwt.encode(
         {"sub": "eval_fake", "exp": datetime.now(timezone.utc) + timedelta(minutes=10)},
-        "completely-wrong-secret-key",
+        "completely-wrong-secret-key-at-least-32-bytes-long",
         algorithm="HS256",
     )
     assert client.get("/api/profile", headers={"Authorization": f"Bearer {wrong_sig}"}).status_code == 401

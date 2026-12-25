@@ -45,6 +45,7 @@ GEMINI_BASE_BACKOFF_SECONDS = 1.5
 GEMINI_MAX_BACKOFF_SECONDS = 20.0
 GEMINI_CONNECT_TIMEOUT_SECONDS = 10.0
 GEMINI_READ_TIMEOUT_SECONDS = 35.0
+GEMINI_TURN_DEADLINE_SECONDS = 75.0
 GEMINI_RETRYABLE_STATUS_CODES = {429, 503}
 
 # Mutating MCP tools that must never be blindly re-executed on fallback after a mid-turn LLM failure
@@ -94,6 +95,8 @@ class LLMResult:
     fallback_used: bool = False
     fallback_reason: Optional[str] = None
     error: bool = False
+    retry_count: int = 0
+    rounds_completed: int = 0
 
 
 def _estimate_cost(provider: str, input_tokens: int, output_tokens: int) -> float:
@@ -333,6 +336,8 @@ def _gemini_post_with_retry(
     payload: Dict[str, Any],
     max_retries: int = GEMINI_MAX_RETRIES,
     model_name: str = "",
+    deadline_monotonic: Optional[float] = None,
+    retry_counter: Optional[List[int]] = None,
 ) -> httpx.Response:
     """POST to Gemini generateContent with bounded backoff & jitter on 429/503 only.
 
@@ -341,6 +346,12 @@ def _gemini_post_with_retry(
     """
     last_error: Optional[LLMProviderError] = None
     for attempt in range(max_retries + 1):
+        if deadline_monotonic is not None and time.monotonic() >= deadline_monotonic:
+            raise LLMProviderError(
+                provider="gemini",
+                reason="deadline_exceeded",
+                message="Gemini turn deadline exceeded before retry completed.",
+            )
         t0 = time.perf_counter()
         emit_event(
             "llm_request_started",
@@ -434,6 +445,16 @@ def _gemini_post_with_retry(
             break
 
         wait_s = _compute_gemini_backoff(attempt, retry_after)
+        if deadline_monotonic is not None and (time.monotonic() + wait_s) >= deadline_monotonic:
+            last_error = LLMProviderError(
+                provider="gemini",
+                reason="deadline_exceeded",
+                status_code=resp.status_code,
+                message=f"Gemini HTTP {resp.status_code}; skipping retry because turn deadline would be exceeded.",
+            )
+            break
+        if retry_counter is not None:
+            retry_counter[0] += 1
         emit_event(
             "llm_retry",
             {
@@ -493,6 +514,9 @@ def _run_gemini_loop(
     total_in = 0
     total_out = 0
     calls_made: List[Dict[str, Any]] = []
+    retry_counter = [0]
+    rounds_completed = 0
+    deadline = time.monotonic() + GEMINI_TURN_DEADLINE_SECONDS
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     headers = {
         "x-goog-api-key": settings.gemini_api_key,
@@ -518,6 +542,8 @@ def _run_gemini_loop(
                         "tools": [{"functionDeclarations": func_decls}],
                     },
                     model_name=model,
+                    deadline_monotonic=deadline,
+                    retry_counter=retry_counter,
                 )
             except LLMProviderError as exc:
                 # Preserve partial token/cost accounting from earlier successful rounds
@@ -525,6 +551,7 @@ def _run_gemini_loop(
                 exc.output_tokens = total_out
                 exc.estimated_cost_usd = _estimate_cost("gemini", total_in, total_out) if (total_in or total_out) else 0.0
                 raise exc
+            rounds_completed += 1
             data = resp.json()
             meta = data.get("usageMetadata", {})
             total_in += meta.get("promptTokenCount", 0)
@@ -532,15 +559,32 @@ def _run_gemini_loop(
 
             candidates = data.get("candidates") or []
             if not candidates:
-                break
+                raise LLMProviderError(
+                    provider="gemini",
+                    reason="empty_response",
+                    message="Gemini API returned no candidates.",
+                    input_tokens=total_in,
+                    output_tokens=total_out,
+                    estimated_cost_usd=_estimate_cost("gemini", total_in, total_out) if (total_in or total_out) else 0.0,
+                )
             content = candidates[0].get("content", {})
             parts = content.get("parts", [])
-            fcalls = [p["functionCall"] for p in parts if "functionCall" in p]
-            texts = [p.get("text", "") for p in parts if "text" in p]
+            fcalls = [p["functionCall"] for p in parts if isinstance(p, dict) and "functionCall" in p]
+            texts = [p.get("text", "") for p in parts if isinstance(p, dict) and "text" in p]
 
             if not fcalls:
+                final_text = "\n".join(texts).strip()
+                if not final_text:
+                    raise LLMProviderError(
+                        provider="gemini",
+                        reason="empty_response",
+                        message="Gemini API returned an empty text response with no tool calls.",
+                        input_tokens=total_in,
+                        output_tokens=total_out,
+                        estimated_cost_usd=_estimate_cost("gemini", total_in, total_out) if (total_in or total_out) else 0.0,
+                    )
                 return LLMResult(
-                    content="\n".join(texts).strip(),
+                    content=final_text,
                     provider="gemini",
                     model=model,
                     estimated_cost_usd=_estimate_cost("gemini", total_in, total_out),
@@ -548,18 +592,33 @@ def _run_gemini_loop(
                     output_tokens=total_out,
                     tool_calls_made=calls_made,
                     requested_provider="gemini",
+                    retry_count=retry_counter[0],
+                    rounds_completed=rounds_completed,
                 )
 
             contents.append({"role": "model", "parts": parts})
             resp_parts = []
+            seen_mutating_round: set[str] = set()
             for fc in fcalls:
-                args = fc.get("args") or {}
-                res = execute_tool(fc["name"], args)
-                calls_made.append({"name": fc["name"], "arguments": args, "result": res})
+                fc_name = str(fc.get("name") or "")
+                raw_args = fc.get("args")
+                args = raw_args if isinstance(raw_args, dict) else {}
+                sig = f"{fc_name}:{json.dumps(args, sort_keys=True, default=str)}"
+                if fc_name in MUTATING_TOOLS and sig in seen_mutating_round:
+                    res = {
+                        "ok": False,
+                        "code": "duplicate_tool_call_blocked",
+                        "error": f"Duplicate '{fc_name}' call in the same round was skipped to prevent double execution.",
+                    }
+                else:
+                    if fc_name in MUTATING_TOOLS:
+                        seen_mutating_round.add(sig)
+                    res = execute_tool(fc_name, args)
+                calls_made.append({"name": fc_name, "arguments": args, "result": res})
                 resp_parts.append(
                     {
                         "functionResponse": {
-                            "name": fc["name"],
+                            "name": fc_name,
                             "response": {"result": res},
                         }
                     }
@@ -575,6 +634,8 @@ def _run_gemini_loop(
         output_tokens=total_out,
         tool_calls_made=calls_made,
         requested_provider="gemini",
+        retry_count=retry_counter[0],
+        rounds_completed=rounds_completed,
     )
 
 

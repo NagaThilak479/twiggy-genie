@@ -17,6 +17,7 @@ from app.routers import agent as agent_router
 from app.routers import auth as auth_router
 from app.routers import commerce as commerce_router
 from app.routers import monitoring as monitoring_router
+from app.routers import tracking as tracking_router
 from app.services.seed import seed_database
 
 logging.basicConfig(level=logging.INFO)
@@ -85,6 +86,81 @@ def create_app() -> FastAPI:
 
     app.add_middleware(_BodySizeLimitMiddleware)
 
+    # Lightweight per-IP / per-user sliding-window rate limiter (HTTP 429 + Retry-After)
+    import jwt as _pyjwt
+    from app.auth.rate_limit import rate_limiter
+
+    def _subject_key(request) -> str:
+        auth = request.headers.get("authorization", "")
+        if auth.lower().startswith("bearer "):
+            raw_tok = auth[7:].strip()
+            try:
+                pld = _pyjwt.decode(
+                    raw_tok,
+                    settings.jwt_secret_key,
+                    algorithms=[settings.jwt_algorithm],
+                    options={"require": ["sub", "exp"]},
+                )
+                sub = pld.get("sub")
+                if isinstance(sub, str) and sub.strip():
+                    return f"usr:{sub.strip()}"
+            except Exception:
+                pass
+        return f"ip:{request.client.host if request.client else 'unknown'}"
+
+    def _rate_bucket(request) -> tuple[str, str, int] | None:
+        live = get_settings()
+        if not live.rate_limit_enabled or request.method == "OPTIONS":
+            return None
+        path = request.url.path
+        if path in {"/api/auth/login", "/api/auth/register", "/api/eval/token"} and request.method == "POST":
+            client_ip = request.client.host if request.client else "unknown"
+            return ("auth", f"ip:{client_ip}", live.rate_limit_auth_per_minute)
+        if path in {"/api/agent/chat", "/api/agent/chat/stream"} and request.method == "POST":
+            return ("agent", _subject_key(request), live.rate_limit_agent_per_minute)
+        if request.method == "POST" and (
+            path == "/api/orders" or path == "/api/orders/preview" or path.endswith("/cancel")
+        ):
+            return ("orders", _subject_key(request), live.rate_limit_orders_per_minute)
+        return None
+
+    class _RateLimitMiddleware(BaseHTTPMiddleware):
+        async def dispatch(self, request, call_next):
+            spec = _rate_bucket(request)
+            if spec is not None:
+                bucket_name, subject, limit = spec
+                allowed, remaining, retry_after = rate_limiter.check(f"{bucket_name}:{subject}", limit)
+                if not allowed:
+                    return JSONResponse(
+                        {
+                            "detail": "Rate limit exceeded. Please wait before retrying.",
+                            "code": "rate_limit_exceeded",
+                            "bucket": bucket_name,
+                            "retry_after_seconds": retry_after,
+                        },
+                        status_code=429,
+                        headers={
+                            "Retry-After": str(retry_after),
+                            "X-RateLimit-Limit": str(limit),
+                            "X-RateLimit-Remaining": "0",
+                        },
+                    )
+                response = await call_next(request)
+                response.headers["X-RateLimit-Limit"] = str(limit)
+                response.headers["X-RateLimit-Remaining"] = str(remaining)
+                return response
+            return await call_next(request)
+
+    app.add_middleware(_RateLimitMiddleware)
+
+    @app.exception_handler(Exception)
+    async def _unhandled_exception_handler(_request, exc: Exception):
+        logger.exception("Unhandled server exception: %s", type(exc).__name__)
+        return JSONResponse(
+            {"detail": "Internal server error. Please try again later.", "code": "internal_server_error"},
+            status_code=500,
+        )
+
     @app.get("/", tags=["system"])
     def root():
         return {
@@ -115,6 +191,7 @@ def create_app() -> FastAPI:
     app.include_router(commerce_router.router)
     app.include_router(agent_router.router)
     app.include_router(monitoring_router.router)
+    app.include_router(tracking_router.router)
 
     # Expose authenticated MCP Streamable HTTP server directly at /mcp (and /mcp/)
     # Using routes avoids Starlette's 307 redirect on POST /mcp -> /mcp/

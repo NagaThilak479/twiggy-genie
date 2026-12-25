@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Activity,
   CheckCircle2,
   Clock,
+  Home,
+  Lock,
   LogOut,
-  MessageSquare,
   Package,
   Plus,
   Send,
@@ -12,13 +12,13 @@ import {
   Sparkles,
   Star,
   Store,
-  Terminal,
   User as UserIcon,
 } from 'lucide-react';
 import type {
   Cart,
   ChatMessageUI,
   Dish,
+  Order,
   OrderPreview,
   ToolTraceItem,
   UserProfile,
@@ -29,14 +29,61 @@ import { ProfileModal } from './components/ProfileModal';
 import { CartPanel } from './components/CartPanel';
 import { ToolTracePanel } from './components/ToolTracePanel';
 import { OrderPreviewCard } from './components/OrderPreviewCard';
+import { OrderSuccessModal } from './components/OrderSuccessModal';
+import { OrderTrackingView } from './components/OrderTrackingView';
 import { ExploreView } from './components/ExploreView';
 import { OrdersView } from './components/OrdersView';
 import { McpInspectorView } from './components/McpInspectorView';
 import { LiveTestingView } from './components/LiveTestingView';
+import { LandingPage } from './components/LandingPage';
 import { DietBadge, SpiceMeter } from './components/Badges';
 import { SimpleMarkdown } from './components/SimpleMarkdown';
 
-type Tab = 'genie' | 'explore' | 'orders' | 'mcp' | 'live';
+type Tab = 'genie' | 'explore' | 'orders' | 'track' | 'mcp' | 'live';
+type Route = 'landing' | 'auth' | 'app';
+
+function readInitialRoute(): Route {
+  const h = window.location.hash.toLowerCase();
+  if (h === '#auth' || h === '#/auth') return 'auth';
+  if (
+    h === '#app' ||
+    h === '#/app' ||
+    h === '#explore' ||
+    h === '#genie' ||
+    h === '#orders' ||
+    h.startsWith('#track/') ||
+    h === '#dev/mcp' ||
+    h === '#dev/live' ||
+    h === '#mcp' ||
+    h === '#live'
+  ) {
+    return 'app';
+  }
+  return 'landing';
+}
+
+function readInitialTab(): Tab {
+  const h = window.location.hash.toLowerCase();
+  if (h === '#explore') return 'explore';
+  if (h === '#orders') return 'orders';
+  if (h.startsWith('#track/')) return 'track';
+  if (h === '#dev/mcp' || h === '#mcp') return 'mcp';
+  if (h === '#dev/live' || h === '#live') return 'live';
+  return 'genie';
+}
+
+function readTrackOrderId(): string | null {
+  const raw = window.location.hash;
+  if (raw.toLowerCase().startsWith('#track/')) {
+    const id = raw.slice('#track/'.length).trim();
+    return id ? decodeURIComponent(id) : null;
+  }
+  return null;
+}
+
+function isDeveloperUser(user: UserProfile | null): boolean {
+  return !!user && (user.role === 'developer' || user.role === 'admin');
+}
 
 const QUICK_PROMPTS = [
   'Order something spicy under ₹300 that arrives in 30 minutes',
@@ -50,8 +97,14 @@ const QUICK_PROMPTS = [
 export default function App() {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [initializing, setInitializing] = useState(true);
-  const [tab, setTab] = useState<Tab>('genie');
+  const [route, setRoute] = useState<Route>(readInitialRoute);
+  const [tab, setTab] = useState<Tab>(readInitialTab);
+  const [pendingTab, setPendingTab] = useState<Tab>('genie');
+  const [exploreCuisine, setExploreCuisine] = useState<string | undefined>(undefined);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [trackOrderId, setTrackOrderId] = useState<string | null>(readTrackOrderId);
+  const [successOrder, setSuccessOrder] = useState<Order | null>(null);
 
   const [cart, setCart] = useState<Cart | null>(null);
   const [preview, setPreview] = useState<OrderPreview | null>(null);
@@ -85,6 +138,68 @@ export default function App() {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, sending]);
 
+  useEffect(() => {
+    const onHashOrPop = () => {
+      setRoute(readInitialRoute());
+      setTab(readInitialTab());
+      setTrackOrderId(readTrackOrderId());
+    };
+    window.addEventListener('hashchange', onHashOrPop);
+    window.addEventListener('popstate', onHashOrPop);
+    return () => {
+      window.removeEventListener('hashchange', onHashOrPop);
+      window.removeEventListener('popstate', onHashOrPop);
+    };
+  }, []);
+
+  const navigateTo = (nextRoute: Route, nextTab?: Tab, orderId?: string) => {
+    const resolvedTab = nextTab || tab;
+    if (nextTab) setTab(nextTab);
+    if (orderId) setTrackOrderId(orderId);
+    setRoute(nextRoute);
+    if (nextRoute === 'landing') {
+      window.history.pushState(null, '', '/');
+    } else if (nextRoute === 'auth') {
+      window.history.pushState(null, '', '#auth');
+    } else if (resolvedTab === 'track' && (orderId || trackOrderId)) {
+      const targetId = orderId || trackOrderId!;
+      window.history.pushState(null, '', `#track/${encodeURIComponent(targetId)}`);
+    } else if (resolvedTab === 'mcp') {
+      window.history.pushState(null, '', '#dev/mcp');
+    } else if (resolvedTab === 'live') {
+      window.history.pushState(null, '', '#dev/live');
+    } else {
+      window.history.pushState(null, '', `#${resolvedTab}`);
+    }
+  };
+
+  const handleTrackOrder = (orderId: string) => {
+    setSuccessOrder(null);
+    navigateTo('app', 'track', orderId);
+  };
+
+  const handleStartOrdering = () => {
+    setAuthNotice(null);
+    if (user) {
+      navigateTo('app', 'genie');
+    } else {
+      setPendingTab('genie');
+      navigateTo('auth');
+    }
+  };
+
+  const handleExploreRestaurants = (cuisine?: string) => {
+    if (cuisine) setExploreCuisine(cuisine);
+    if (user) {
+      setAuthNotice(null);
+      navigateTo('app', 'explore');
+    } else {
+      setPendingTab('explore');
+      setAuthNotice('Sign in or launch an Instant Profile to explore live menus, ETAs, and safety-filtered dishes.');
+      navigateTo('auth');
+    }
+  };
+
   const refreshCart = async () => {
     const c = await api.getCart();
     setCart(c);
@@ -97,16 +212,25 @@ export default function App() {
     setSessionId(null);
     setPreview(null);
     setActiveOrderBanner(null);
+    setAuthNotice(null);
     await refreshCart();
+    navigateTo('app', pendingTab);
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      await api.logout();
+    } catch {
+      // Ignore network/expiry errors on logout and always clear local session
+    }
     setStoredToken(null);
     setUser(null);
     setCart(null);
     setPreview(null);
     setMessages([]);
     setSessionId(null);
+    setAuthNotice(null);
+    navigateTo('landing');
   };
 
   const handleAddToCart = async (dish: Dish) => {
@@ -148,12 +272,13 @@ export default function App() {
     setPreview(null);
     await refreshCart();
     setActiveOrderBanner(order.id);
+    setSuccessOrder(order);
     setMessages((prev) => [
       ...prev,
       {
         id: `ord-${Date.now()}`,
         role: 'assistant',
-        content: `Order **${order.id}** placed with **${order.restaurant_name}** for **₹${order.total.toFixed(2)}**! Estimated delivery in **~${order.eta_minutes} min**. Track live status in the Orders tab.`,
+        content: `Order **${order.id}** placed with **${order.restaurant_name}** for **₹${order.total.toFixed(2)}**! Estimated delivery in **~${order.eta_minutes} min**. Click **Track Order Live** to follow your delivery.`,
         active_order: order,
       },
     ]);
@@ -243,7 +368,7 @@ export default function App() {
 
   if (initializing) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F7F7F5]">
+      <div className="min-h-screen flex items-center justify-center bg-[#FAF6F0]">
         <div className="flex items-center gap-2.5 text-sm font-medium text-[#4B5563]">
           <Sparkles className="h-5 w-5 text-[#FF5A1F] animate-pulse" />
           Loading Twiggy Genie...
@@ -252,8 +377,31 @@ export default function App() {
     );
   }
 
-  if (!user) {
-    return <AuthModal onAuthenticated={handleAuthenticated} />;
+  // Public landing page is always the default `/` route
+  if (route === 'landing') {
+    return (
+      <LandingPage
+        user={user}
+        onStartOrdering={handleStartOrdering}
+        onExploreRestaurants={handleExploreRestaurants}
+        onOpenSignIn={() => {
+          setPendingTab('genie');
+          setAuthNotice(null);
+          navigateTo('auth');
+        }}
+        onOpenTab={(t) => navigateTo('app', t)}
+      />
+    );
+  }
+
+  if (!user || route === 'auth') {
+    return (
+      <AuthModal
+        onAuthenticated={handleAuthenticated}
+        onBack={() => navigateTo('landing')}
+        notice={authNotice}
+      />
+    );
   }
 
   return (
@@ -261,7 +409,12 @@ export default function App() {
       {/* Top Navbar */}
       <header className="h-15 shrink-0 bg-white border-b border-[#E7E9EE] px-4 md:px-6 flex items-center justify-between gap-4">
         <div className="flex items-center gap-6">
-          <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => navigateTo('landing')}
+            className="flex items-center gap-2.5 text-left cursor-pointer"
+            title="Back to Twiggy Genie home"
+          >
             <div className="h-9 w-9 rounded-xl bg-[#FF5A1F] flex items-center justify-center shadow-sm shadow-[#FF5A1F]/25">
               <Sparkles className="h-4.5 w-4.5 text-white" />
             </div>
@@ -271,38 +424,69 @@ export default function App() {
                 AI Food Ordering · MCP
               </div>
             </div>
-          </div>
+          </button>
 
-          <nav className="flex items-center gap-1 bg-[#F4F5F8] p-1 rounded-xl">
-            {[
-              { id: 'genie' as Tab, label: 'Genie', icon: MessageSquare },
-              { id: 'explore' as Tab, label: 'Explore', icon: Store },
-              { id: 'orders' as Tab, label: 'Orders', icon: Package },
-              { id: 'mcp' as Tab, label: 'MCP', icon: Terminal },
-              { id: 'live' as Tab, label: 'Live Testing', icon: Activity },
-            ].map(({ id, label, icon: Icon }) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setTab(id)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
-                  tab === id ? 'bg-white text-[#14151A] shadow-xs' : 'text-[#646978] hover:text-[#14151A]'
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">{label}</span>
-              </button>
-            ))}
+          <nav aria-label="Customer navigation" className="flex items-center gap-1 bg-[#FAF6F0] border border-[#EAE2D6] p-1 rounded-full">
+            <button
+              type="button"
+              onClick={() => navigateTo('landing')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold text-[#646978] hover:text-[#14151A] hover:bg-white transition cursor-pointer"
+            >
+              <Home className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Home</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateTo('app', 'explore')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
+                tab === 'explore' ? 'bg-white text-[#14151A] shadow-xs' : 'text-[#646978] hover:text-[#14151A]'
+              }`}
+            >
+              <Store className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Explore</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateTo('app', 'orders')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
+                tab === 'orders' || tab === 'track'
+                  ? 'bg-white text-[#14151A] shadow-xs'
+                  : 'text-[#646978] hover:text-[#14151A]'
+              }`}
+            >
+              <Package className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">My Orders</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setProfileOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold text-[#646978] hover:text-[#14151A] hover:bg-white transition cursor-pointer"
+            >
+              <UserIcon className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Profile</span>
+            </button>
           </nav>
         </div>
 
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => setProfileOpen(true)}
-            className="inline-flex items-center gap-2 rounded-full border border-[#E2E5EC] bg-[#FAFAFC] hover:bg-white px-3 py-1.5 text-xs transition cursor-pointer"
+            onClick={() => navigateTo('app', 'genie')}
+            className={`hidden md:inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+              tab === 'genie'
+                ? 'bg-[#FF5A1F] text-white shadow-xs'
+                : 'border border-[#FFD5C2] bg-[#FFF2EC] text-[#E04610] hover:bg-[#FFE6DA]'
+            }`}
           >
-            <UserIcon className="h-3.5 w-3.5 text-[#FF5A1F]" />
+            <Sparkles className="h-3.5 w-3.5" />
+            Ask Genie
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setProfileOpen(true)}
+            className="hidden sm:inline-flex items-center gap-2 rounded-full border border-[#E2E5EC] bg-[#FAFAFC] hover:bg-white px-3 py-1.5 text-xs transition cursor-pointer"
+          >
             <span className="font-semibold text-[#14151A] hidden md:inline">{user.city}</span>
             <span className="text-[#D1D5DB] hidden md:inline">·</span>
             <span className="capitalize font-medium text-emerald-700">{user.diet}</span>
@@ -338,7 +522,7 @@ export default function App() {
                   </span>
                   <button
                     type="button"
-                    onClick={() => setTab('orders')}
+                    onClick={() => handleTrackOrder(activeOrderBanner)}
                     className="font-semibold text-emerald-800 hover:underline cursor-pointer"
                   >
                     Track Order →
@@ -562,7 +746,7 @@ export default function App() {
         {tab === 'explore' && (
           <div className="h-full grid grid-cols-1 lg:grid-cols-12">
             <div className="lg:col-span-8 h-full min-h-0">
-              <ExploreView user={user} onAddToCart={handleAddToCart} />
+              <ExploreView user={user} onAddToCart={handleAddToCart} initialCuisine={exploreCuisine} />
             </div>
             <div className="hidden lg:block lg:col-span-4 h-full min-h-0">
               <CartPanel
@@ -578,10 +762,49 @@ export default function App() {
           </div>
         )}
 
-        {tab === 'orders' && <OrdersView />}
-        {tab === 'mcp' && <McpInspectorView />}
-        {tab === 'live' && <LiveTestingView />}
+        {tab === 'orders' && <OrdersView onTrackOrder={handleTrackOrder} />}
+        {tab === 'track' && trackOrderId && (
+          <OrderTrackingView
+            orderId={trackOrderId}
+            onBack={() => navigateTo('app', 'orders')}
+          />
+        )}
+        {(tab === 'mcp' || tab === 'live') &&
+          (isDeveloperUser(user) ? (
+            tab === 'mcp' ? <McpInspectorView /> : <LiveTestingView />
+          ) : (
+            <div className="h-full flex flex-col items-center justify-center bg-[#FAF6F0] px-6 text-center">
+              <div className="h-14 w-14 rounded-2xl bg-[#14151A] text-white flex items-center justify-center mb-4">
+                <Lock className="h-6 w-6 text-[#FF8A5C]" />
+              </div>
+              <span className="text-[11px] font-bold uppercase tracking-widest text-[#E04610]">
+                403 · Developer Access Required
+              </span>
+              <h2 className="font-display text-2xl font-bold text-[#14151A] mt-2">
+                Access Restricted
+              </h2>
+              <p className="text-sm text-[#646978] mt-2 max-w-md">
+                {tab === 'mcp' ? 'MCP Inspector' : 'Live Testing'} is an internal developer console
+                and is not accessible to customer accounts.
+              </p>
+              <button
+                type="button"
+                onClick={() => navigateTo('app', 'explore')}
+                className="mt-6 inline-flex items-center gap-2 rounded-full bg-[#FF5A1F] hover:bg-[#E04610] text-white px-6 py-2.5 text-xs font-semibold cursor-pointer"
+              >
+                Return to Explore
+              </button>
+            </div>
+          ))}
       </div>
+
+      {successOrder && (
+        <OrderSuccessModal
+          order={successOrder}
+          onTrackOrder={handleTrackOrder}
+          onClose={() => setSuccessOrder(null)}
+        />
+      )}
 
       {profileOpen && (
         <ProfileModal

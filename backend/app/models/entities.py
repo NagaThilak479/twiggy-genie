@@ -54,6 +54,7 @@ class User(Base):
     budget: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
 
     is_eval_user: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    role: Mapped[str] = mapped_column(String(32), nullable=False, default="customer")  # customer|developer|admin|courier
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
 
@@ -184,6 +185,8 @@ class Order(Base):
     high_value_confirmed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     status_step_override: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     cancelled_reason: Mapped[Optional[str]] = mapped_column(String(300), nullable=True)
+    delivery_partner_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    delivery_partner_name: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow, onupdate=utcnow)
 
@@ -296,3 +299,31 @@ class MonitoringEvent(Base):
     severity: Mapped[str] = mapped_column(String(16), nullable=False, default="info")
     payload_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
+
+
+class DeliveryLocation(Base):
+    """Persisted courier coordinates for live GPS and explicitly labelled demo simulations."""
+
+    __tablename__ = "delivery_locations"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    order_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("orders.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    partner_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    lat: Mapped[float] = mapped_column(Float, nullable=False)
+    lng: Mapped[float] = mapped_column(Float, nullable=False)
+    # Strictly "LIVE_GPS" (authenticated partner device) or "DEMO_SIMULATION" (simulated test route)
+    source: Mapped[str] = mapped_column(String(24), nullable=False, default="DEMO_SIMULATION")
+    recorded_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow, index=True)
+
+
+class RevokedToken(Base):
+    """Persisted JWT revocation entries for immediate logout invalidation."""
+
+    __tablename__ = "revoked_tokens"
+
+    jti: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, index=True)
+    revoked_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)

@@ -51,6 +51,7 @@ class UserProfileOut(BaseModel):
     diet: str
     allergens: List[str]
     budget: Optional[float] = None
+    role: str = "customer"
     created_at: datetime
 
 

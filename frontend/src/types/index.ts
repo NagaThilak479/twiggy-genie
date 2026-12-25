@@ -11,6 +11,7 @@ export interface UserProfile {
   diet: DietType;
   allergens: string[];
   budget?: number | null;
+  role?: 'customer' | 'developer' | 'admin' | 'courier' | 'driver' | string;
   created_at: string;
 }
 
@@ -197,4 +198,90 @@ export interface ChatMessageUI {
   requires_high_value_confirmation?: boolean;
   streaming?: boolean;
   latency_ms?: number;
+}
+
+export interface LatLngPoint {
+  lat: number;
+  lng: number;
+}
+
+export interface DeliveryStageInfo {
+  key: string;
+  label: string;
+  subtitle: string;
+}
+
+export type TrackingSourceMode = 'LIVE_GPS' | 'DEMO_SIMULATION' | 'AWAITING_LOCATION';
+
+export interface CourierLocation {
+  id: number;
+  partner_id: string;
+  lat: number;
+  lng: number;
+  source: 'LIVE_GPS' | 'DEMO_SIMULATION';
+  recorded_at: string;
+}
+
+export interface TrackingLocationEvent {
+  id: number;
+  order_id: string;
+  partner_id: string;
+  partner_name: string;
+  lat: number;
+  lng: number;
+  source: 'LIVE_GPS' | 'DEMO_SIMULATION';
+  recorded_at: string;
+  order_status: string;
+  tracking_stage: string;
+  tracking_stage_index: number;
+  tracking_stage_label: string;
+  progress: number;
+  remaining_distance_km: number;
+  eta_minutes: number;
+  demo_running: boolean;
+}
+
+export interface OrderTrackingSnapshot {
+  order_id: string;
+  restaurant_id: string;
+  restaurant_name: string;
+  restaurant_cuisine: string;
+  restaurant_location: LatLngPoint;
+  customer_location: LatLngPoint;
+  destination_is_estimated?: boolean;
+  delivery_address: string;
+  city: string;
+  courier_location: CourierLocation | null;
+  partner_id?: string | null;
+  partner_name?: string | null;
+  source_mode: TrackingSourceMode;
+  is_simulated: boolean;
+  demo_running: boolean;
+  demo_step_count?: number;
+  route: LatLngPoint[];
+  progress: number;
+  total_distance_km: number;
+  remaining_distance_km: number;
+  eta_minutes: number;
+  order_status: string;
+  tracking_stage: string;
+  tracking_stage_index: number;
+  tracking_stage_label: string;
+  stages: DeliveryStageInfo[];
+  can_cancel: boolean;
+  subtotal: number;
+  tax: number;
+  delivery_fee: number;
+  total: number;
+  items: Array<{
+    dish_id: string;
+    dish_name: string;
+    quantity: number;
+    unit_price: number;
+    line_total: number;
+  }>;
+  events: StatusEvent[];
+  latest_event_id: number;
+  created_at: string;
+  updated_at: string;
 }

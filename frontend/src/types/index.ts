@@ -197,6 +197,7 @@ export interface ChatMessageUI {
   requires_confirmation?: boolean;
   requires_high_value_confirmation?: boolean;
   streaming?: boolean;
+  active_status?: string;
   latency_ms?: number;
 }
 

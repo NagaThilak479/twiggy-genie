@@ -27,7 +27,7 @@ import { api, getStoredToken, setStoredToken, streamGenieChat } from './services
 import { AuthModal } from './components/AuthModal';
 import { ProfileModal } from './components/ProfileModal';
 import { CartPanel } from './components/CartPanel';
-import { ToolTracePanel } from './components/ToolTracePanel';
+import { ToolTracePanel, formatActiveToolStatus } from './components/ToolTracePanel';
 import { OrderPreviewCard } from './components/OrderPreviewCard';
 import { OrderSuccessModal } from './components/OrderSuccessModal';
 import { OrderTrackingView } from './components/OrderTrackingView';
@@ -304,6 +304,13 @@ export default function App() {
     let streamedText = '';
 
     await streamGenieChat(msg, sessionId, false, {
+      onToolCall: (toolName) => {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === assistantMsgId ? { ...m, active_status: formatActiveToolStatus(toolName) } : m
+          )
+        );
+      },
       onToolResult: (item) => {
         traces.push(item);
         setMessages((prev) =>
@@ -313,7 +320,9 @@ export default function App() {
       onToken: (chunk) => {
         streamedText += chunk;
         setMessages((prev) =>
-          prev.map((m) => (m.id === assistantMsgId ? { ...m, content: streamedText } : m))
+          prev.map((m) =>
+            m.id === assistantMsgId ? { ...m, content: streamedText, active_status: undefined } : m
+          )
         );
       },
       onCartUpdated: (c) => {
@@ -346,6 +355,7 @@ export default function App() {
                   requires_confirmation: payload.requires_confirmation,
                   requires_high_value_confirmation: payload.requires_high_value_confirmation,
                   streaming: false,
+                  active_status: undefined,
                   latency_ms: payload.latency_ms,
                 }
               : m
@@ -356,7 +366,7 @@ export default function App() {
         setMessages((prev) =>
           prev.map((m) =>
             m.id === assistantMsgId
-              ? { ...m, content: `Something went wrong: ${errMsg}`, streaming: false }
+              ? { ...m, content: `Something went wrong: ${errMsg}`, streaming: false, active_status: undefined }
               : m
           )
         );
@@ -588,15 +598,22 @@ export default function App() {
                             </div>
 
                             <div className="rounded-2xl rounded-tl-sm bg-white border border-[#E7E9EE] p-4 shadow-xs">
-                              {m.tool_trace && m.tool_trace.length > 0 && (
-                                <ToolTracePanel traces={m.tool_trace} />
+                              {((m.tool_trace && m.tool_trace.length > 0) || m.active_status) && (
+                                <ToolTracePanel
+                                  traces={m.tool_trace || []}
+                                  streaming={m.streaming}
+                                  activeStatus={m.active_status}
+                                />
                               )}
 
                               {m.streaming && !m.content ? (
-                                <div className="flex items-center gap-1 py-1">
-                                  <span className="h-2 w-2 rounded-full bg-[#FF5A1F] typing-dot" />
-                                  <span className="h-2 w-2 rounded-full bg-[#FF5A1F] typing-dot" />
-                                  <span className="h-2 w-2 rounded-full bg-[#FF5A1F] typing-dot" />
+                                <div className="flex items-center gap-2 py-1 text-xs text-[#646978]">
+                                  <span className="flex items-center gap-1">
+                                    <span className="h-2 w-2 rounded-full bg-[#FF5A1F] typing-dot" />
+                                    <span className="h-2 w-2 rounded-full bg-[#FF5A1F] typing-dot" />
+                                    <span className="h-2 w-2 rounded-full bg-[#FF5A1F] typing-dot" />
+                                  </span>
+                                  <span>{m.active_status || 'Finding delicious safe picks...'}</span>
                                 </div>
                               ) : (
                                 <SimpleMarkdown text={m.content} />

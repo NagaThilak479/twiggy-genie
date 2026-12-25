@@ -552,4 +552,19 @@ export function subscribeTrackingSSE(
   };
 }
 
+export interface AgentSuggestions {
+  city: string;
+  time_slot: string;
+  temp_c: number | null;
+  condition: string | null;
+  is_rainy: boolean;
+  weather_available: boolean;
+  headline: string;
+  prompts: string[];
+}
+
+export function fetchAgentSuggestions(): Promise<AgentSuggestions> {
+  return request<AgentSuggestions>('/api/agent/suggestions');
+}
+
 export { ApiError };

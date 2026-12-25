@@ -17,8 +17,15 @@ from app.database import SessionLocal, get_db
 from app.models.entities import ChatSession, User
 from app.schemas.agent import ChatRequest, ChatResponse, ChatSessionOut
 from app.agent.genie import run_genie_turn
+from app.services.context import get_contextual_suggestions
 
 router = APIRouter(prefix="/api/agent", tags=["agent"])
+
+
+@router.get("/suggestions")
+def suggestions(current_user: User = Depends(get_current_user)):
+    """Lightweight IST time-of-day and live city weather contextual suggestions."""
+    return get_contextual_suggestions(city=current_user.city, diet=current_user.diet)
 
 
 @router.post("/chat", response_model=ChatResponse)

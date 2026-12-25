@@ -29,10 +29,13 @@ from app.guardrails.safety import (
     normalize_diet,
     sanitize_untrusted_text,
 )
+from collections import Counter
+
 from app.mcp.server import execute_mcp_tool, get_mcp_tool_definitions, summarize_tool_result
-from app.models.entities import ChatMessage, ChatSession, User
+from app.models.entities import ChatMessage, ChatSession, Order, User
 from app.schemas.agent import ChatResponse, ToolTraceItem
 from app.services import commerce
+from app.services.context import get_contextual_suggestions
 
 CUISINE_KEYWORDS = {
     "south indian": "South Indian",
@@ -167,14 +170,54 @@ AMBIGUOUS_MESSAGES = {
 }
 
 
+def _build_recent_favorites(db: Session, user: User, limit_orders: int = 5) -> str:
+    """Summarize the user's last 5 non-cancelled orders for 'order my usual' preference memory."""
+    orders = (
+        db.scalars(
+            select(Order)
+            .options(joinedload(Order.items), joinedload(Order.restaurant))
+            .where(Order.user_id == user.id, Order.status != "CANCELLED")
+            .order_by(Order.created_at.desc())
+            .limit(limit_orders)
+        )
+        .unique()
+        .all()
+    )
+    if not orders:
+        return ""
+    dish_counts: Counter[tuple[str, str, str, str]] = Counter()
+    for o in orders:
+        rname = o.restaurant.name if o.restaurant else o.restaurant_id
+        for it in o.items:
+            dish_counts[(it.dish_id, it.dish_name, o.restaurant_id, rname)] += max(1, int(it.quantity or 1))
+    if not dish_counts:
+        return ""
+    top = dish_counts.most_common(4)
+    parts = [f"{name} ({did}) x{cnt} at {rname} ({rid})" for (did, name, rid, rname), cnt in top]
+    return "Recent Favorites: " + "; ".join(parts) + "."
+
+
 def build_system_prompt(
     user: User,
     cart: Optional[Dict[str, Any]] = None,
     session_state: Optional[Dict[str, Any]] = None,
+    context_info: Optional[Dict[str, Any]] = None,
+    recent_favorites: str = "",
 ) -> str:
     allergens_str = ", ".join(normalize_allergens(user.allergens)) or "none"
     budget_str = f"₹{user.budget:.0f}" if user.budget else "no default limit"
     context_lines: List[str] = []
+    if context_info:
+        slot = context_info.get("time_slot")
+        c_city = context_info.get("city") or user.city
+        temp_c = context_info.get("temp_c")
+        cond = context_info.get("condition")
+        if slot and temp_c is not None and cond:
+            context_lines.append(f"Current context: {slot} in {c_city} ({temp_c}°C {cond}).")
+        elif slot:
+            context_lines.append(f"Current context: {slot} in {c_city}.")
+    if recent_favorites:
+        context_lines.append(recent_favorites)
     if cart and cart.get("items"):
         item_desc = ", ".join(
             f"{i['quantity']}x {i['dish_name']} ({i['dish_id']}, ₹{i['unit_price']:.0f})"
@@ -217,7 +260,8 @@ def build_system_prompt(
         "6. If essential info is missing or ambiguous (e.g., 'something nice', 'order biryani' with many options, 'make it two' with an empty cart), ask exactly ONE concise clarifying question.\n"
         "7. Preserve city, diet, allergens, budget, and existing cart context across turns. Never silently wipe or switch restaurants.\n"
         "8. Keep replies concise, friendly, and customer-ready. Do NOT mention internal tool names, MCP terminology, API errors, or fallback details in customer text. Refer to dietary and allergen restrictions as the user's preferences (e.g., 'based on your veg diet and peanut allergy'), never first-person (never 'as a vegetarian...').\n"
-        "9. Call search_restaurants at most once (only broadening once if count == 0), then call get_menu on the best match and answer directly — do not repeat search_restaurants with minor query tweaks. If the user says 'any restaurant is fine', 'anything is fine', 'comforting', or 'based on my preferences', immediately search using their saved city, diet, allergens, and budget and present concrete real options with prices and ETAs."
+        "9. Call search_restaurants at most once (only broadening once if count == 0), then call get_menu on the best match and answer directly — do not repeat search_restaurants with minor query tweaks. If the user says 'any restaurant is fine', 'anything is fine', 'comforting', or 'based on my preferences', immediately search using their saved city, diet, allergens, and budget and present concrete real options with prices and ETAs.\n"
+        "10. Hinglish support: natively understand Hinglish queries (e.g., 'bhai kuch spicy veg bhejo 300 ke andar, bina peanut ke', 'do kar do', 'cancel kar do', 'mera order kahan hai', 'order my usual') and naturally mirror the user's language while strictly enforcing ALL dietary, allergen, budget, and explicit confirmation guardrails. For 'order my usual', use Recent Favorites only if the restaurant is open and safe."
     )
 
 
@@ -242,6 +286,9 @@ def _extract_budget(text: str) -> Optional[float]:
     m = re.search(r"(?:under|below|within|max|budget|upto|up\s+to|less\s+than)\s*[₹rs.\s]*(\d{2,5})", text, re.IGNORECASE)
     if m:
         return float(m.group(1))
+    m_hi = re.search(r"[₹rs.\s]*(\d{2,5})\s*(?:ke\s+andar|se\s+kam|tak)\b", text, re.IGNORECASE)
+    if m_hi:
+        return float(m_hi.group(1))
     m2 = re.search(r"₹\s*(\d{2,5})", text)
     if m2:
         return float(m2.group(1))
@@ -272,12 +319,12 @@ def _extract_quantity(text: str) -> int:
 
 def _extract_spice(text: str) -> Tuple[Optional[int], Optional[int]]:
     t = text.lower()
-    if any(w in t for w in ["very spicy", "extra spicy", "super spicy"]):
+    if any(w in t for w in ["very spicy", "extra spicy", "super spicy", "bahut teekha", "zyada teekha"]):
         return 4, None
-    if "spicy" in t and "less spicy" not in t and "not spicy" not in t and "non spicy" not in t:
-        return 3, None
-    if any(w in t for w in ["light", "mild", "less spicy", "not spicy", "gentle", "comfort", "comforting", "warm", "cozy"]):
+    if any(w in t for w in ["kam teekha", "less spicy", "not spicy", "non spicy", "light", "mild", "gentle", "comfort", "comforting", "warm", "cozy"]):
         return None, 2
+    if any(w in t for w in ["spicy", "teekha", "teekhi", "mirchi"]):
+        return 3, None
     return None, None
 
 
@@ -367,8 +414,8 @@ def _detect_requested_allergen_conflict(text: str, user_allergens: List[str]) ->
     blocked = set(normalize_allergens(user_allergens))
     for word, canonical in ALLERGEN_MENTIONS.items():
         if canonical in blocked and re.search(rf"\b{re.escape(word)}\b", t):
-            # Ignore phrases where user is stating their allergy/avoidance
-            if re.search(rf"(?:no|without|free|allergic\s+to|avoid)\s+(?:the\s+)?{re.escape(word)}", t):
+            # Ignore phrases where user is stating their allergy/avoidance (including Hinglish "bina <allergen>")
+            if re.search(rf"(?:no|without|free|allergic\s+to|avoid|bina)\s+(?:the\s+)?{re.escape(word)}", t):
                 continue
             return canonical
     return None
@@ -1737,9 +1784,17 @@ def run_genie_turn(
     partial_cost_usd = 0.0
     llm_res = None
     live_cart_snapshot = commerce.view_cart(db, user).model_dump(mode="json")
+    context_info = get_contextual_suggestions(city=user.city, diet=user.diet)
+    recent_favorites = _build_recent_favorites(db, user)
     try:
         llm_res = call_configured_llm(
-            system_prompt=build_system_prompt(user, cart=live_cart_snapshot, session_state=session.context_state),
+            system_prompt=build_system_prompt(
+                user,
+                cart=live_cart_snapshot,
+                session_state=session.context_state,
+                context_info=context_info,
+                recent_favorites=recent_favorites,
+            ),
             messages=history_payload,
             tools=get_mcp_tool_definitions(),
             execute_tool=_run_tool,

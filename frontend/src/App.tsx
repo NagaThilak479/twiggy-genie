@@ -3,9 +3,12 @@ import {
   CheckCircle2,
   ChevronRight,
   Clock,
+  CloudSun,
   Home,
   Lock,
   LogOut,
+  Mic,
+  MicOff,
   Package,
   Plus,
   Send,
@@ -14,6 +17,8 @@ import {
   Star,
   Store,
   User as UserIcon,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import type {
   Cart,
@@ -24,7 +29,8 @@ import type {
   ToolTraceItem,
   UserProfile,
 } from './types';
-import { api, getStoredToken, setStoredToken, streamGenieChat } from './services/api';
+import { api, fetchAgentSuggestions, getStoredToken, setStoredToken, streamGenieChat } from './services/api';
+import type { AgentSuggestions } from './services/api';
 import { AuthModal } from './components/AuthModal';
 import { ProfileModal } from './components/ProfileModal';
 import { CartPanel } from './components/CartPanel';
@@ -88,12 +94,46 @@ function isDeveloperUser(user: UserProfile | null): boolean {
 
 const QUICK_PROMPTS = [
   'Order something spicy under ₹300 that arrives in 30 minutes',
+  'Kuch spicy veg bhejo under ₹300',
   'Get me a light Jain lunch',
   'Order 10 paneer biryanis for the office',
   'Something nice',
   'Make it two',
-  'Swap for something less spicy',
 ];
+
+function stripMarkdownForSpeech(text: string): string {
+  return text
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/\*([^*]+)\*/g, '$1')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/^\s*[-*•]\s+/gm, '')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/₹/g, 'rupees ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+type SpeechRecognitionInstance = {
+  lang: string;
+  interimResults: boolean;
+  maxAlternatives: number;
+  start: () => void;
+  stop: () => void;
+  abort: () => void;
+  onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+};
+
+function getSpeechRecognitionCtor(): (new () => SpeechRecognitionInstance) | null {
+  if (typeof window === 'undefined') return null;
+  const w = window as unknown as Record<string, unknown>;
+  return (w.SpeechRecognition || w.webkitSpeechRecognition || null) as
+    | (new () => SpeechRecognitionInstance)
+    | null;
+}
 
 export default function App() {
   const [user, setUser] = useState<UserProfile | null>(null);
@@ -103,6 +143,91 @@ export default function App() {
   const [pendingTab, setPendingTab] = useState<Tab>('genie');
   const [exploreCuisine, setExploreCuisine] = useState<string | undefined>(undefined);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const [contextSuggestions, setContextSuggestions] = useState<AgentSuggestions | null>(null);
+  const [voiceReplies, setVoiceReplies] = useState(false);
+  const [voiceLang, setVoiceLang] = useState<'en-IN' | 'hi-IN'>('en-IN');
+  const [listening, setListening] = useState(false);
+  const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
+  const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
+  const voiceSupported = typeof window !== 'undefined' && !!getSpeechRecognitionCtor();
+  const ttsSupported = typeof window !== 'undefined' && 'speechSynthesis' in window;
+
+  const stopSpeaking = () => {
+    if (ttsSupported) {
+      window.speechSynthesis.cancel();
+    }
+    setSpeakingMsgId(null);
+  };
+
+  const speakReply = (text: string, msgId?: string) => {
+    if (!ttsSupported) return;
+    const clean = stripMarkdownForSpeech(text);
+    if (!clean) return;
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(clean);
+    utter.lang = voiceLang;
+    utter.rate = 1.0;
+    utter.onend = () => setSpeakingMsgId(null);
+    utter.onerror = () => setSpeakingMsgId(null);
+    if (msgId) setSpeakingMsgId(msgId);
+    window.speechSynthesis.speak(utter);
+  };
+
+  const toggleVoiceInput = () => {
+    if (listening && recognitionRef.current) {
+      recognitionRef.current.stop();
+      setListening(false);
+      return;
+    }
+    const Ctor = getSpeechRecognitionCtor();
+    if (!Ctor) return;
+    const rec = new Ctor();
+    rec.lang = voiceLang;
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    rec.onresult = (ev) => {
+      const transcript = ev.results?.[0]?.[0]?.transcript?.trim();
+      if (transcript) {
+        setInput((prev) => (prev ? `${prev} ${transcript}` : transcript));
+      }
+    };
+    rec.onerror = () => setListening(false);
+    rec.onend = () => setListening(false);
+    recognitionRef.current = rec;
+    setListening(true);
+    try {
+      rec.start();
+    } catch {
+      setListening(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!user) {
+      setContextSuggestions(null);
+      return;
+    }
+    let active = true;
+    fetchAgentSuggestions()
+      .then((res) => {
+        if (active) setContextSuggestions(res);
+      })
+      .catch(() => {
+        // Silent fallback: contextual pill is purely additive
+      });
+    return () => {
+      active = false;
+    };
+  }, [user?.id, user?.city, user?.diet]);
+
+  useEffect(() => {
+    return () => {
+      recognitionRef.current?.abort();
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
   const [profileOpen, setProfileOpen] = useState(false);
   const [trackOrderId, setTrackOrderId] = useState<string | null>(readTrackOrderId);
   const [successOrder, setSuccessOrder] = useState<Order | null>(null);
@@ -340,6 +465,9 @@ export default function App() {
           setPreview(null);
           setActiveOrderBanner(payload.active_order.id);
         }
+        if (voiceReplies && payload.reply) {
+          speakReply(payload.reply, assistantMsgId);
+        }
         setMessages((prev) =>
           prev.map((m) =>
             m.id === assistantMsgId
@@ -480,6 +608,26 @@ export default function App() {
         </div>
 
         <div className="flex items-center gap-2">
+          {ttsSupported && tab === 'genie' && (
+            <button
+              type="button"
+              onClick={() => {
+                if (voiceReplies) stopSpeaking();
+                setVoiceReplies((v) => !v);
+              }}
+              aria-pressed={voiceReplies}
+              title={voiceReplies ? 'Disable Voice Replies' : 'Enable Voice Replies'}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold border transition cursor-pointer ${
+                voiceReplies
+                  ? 'border-[#FF5A1F] bg-[#FFF2EC] text-[#E04610]'
+                  : 'border-[#E2E5EC] bg-[#FAFAFC] text-[#646978] hover:text-[#14151A]'
+              }`}
+            >
+              {voiceReplies ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+              <span className="hidden lg:inline">Voice Replies</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => navigateTo('app', 'genie')}
@@ -560,6 +708,21 @@ export default function App() {
                       with your saved dietary and budget preferences.
                     </p>
 
+                    {contextSuggestions?.headline && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const p = contextSuggestions.prompts?.[0];
+                          if (p) sendMessage(p);
+                        }}
+                        className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-white border border-[#FFD8C7] hover:border-[#FF5A1F] hover:bg-[#FFF8F4] px-3.5 py-1.5 text-xs font-medium text-[#5A544E] shadow-xs transition cursor-pointer"
+                        title="Click to ask Genie for this suggestion"
+                      >
+                        <CloudSun className="h-3.5 w-3.5 text-[#FF5A1F] shrink-0" />
+                        <span>{contextSuggestions.headline}</span>
+                      </button>
+                    )}
+
                     <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full">
                       {QUICK_PROMPTS.map((q) => (
                         <button
@@ -595,6 +758,27 @@ export default function App() {
                                 <span className="font-normal text-[#9CA3AF]">
                                   · {m.provider.startsWith('gemini') ? 'AI Assistant' : 'Quick Assistant'}
                                 </span>
+                              )}
+                              {ttsSupported && m.content && !m.streaming && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    speakingMsgId === m.id ? stopSpeaking() : speakReply(m.content, m.id)
+                                  }
+                                  title={speakingMsgId === m.id ? 'Stop reading aloud' : 'Read reply aloud'}
+                                  aria-label={speakingMsgId === m.id ? 'Stop reading aloud' : 'Read reply aloud'}
+                                  className={`ml-1 p-1 rounded-md transition cursor-pointer ${
+                                    speakingMsgId === m.id
+                                      ? 'text-[#FF5A1F] bg-[#FFF2EC]'
+                                      : 'text-[#9CA3AF] hover:text-[#14151A] hover:bg-[#F3F4F6]'
+                                  }`}
+                                >
+                                  {speakingMsgId === m.id ? (
+                                    <VolumeX className="h-3 w-3" />
+                                  ) : (
+                                    <Volume2 className="h-3 w-3" />
+                                  )}
+                                </button>
                               )}
                             </div>
 
@@ -734,10 +918,40 @@ export default function App() {
                       aria-label="Message Genie"
                       value={input}
                       onChange={(e) => setInput(e.target.value)}
-                      placeholder="Order spicy veg under ₹300, swap items, confirm, or track..."
+                      placeholder={
+                        listening
+                          ? `Listening (${voiceLang === 'hi-IN' ? 'Hinglish/Hindi' : 'English IN'})...`
+                          : 'Order spicy veg under ₹300, Hinglish OK, swap, or track...'
+                      }
                       className="w-full bg-transparent text-sm outline-none text-[#14151A] placeholder:text-[#9CA3AF]"
                       disabled={sending}
                     />
+                    {voiceSupported && (
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setVoiceLang((l) => (l === 'en-IN' ? 'hi-IN' : 'en-IN'))}
+                          title="Switch voice recognition language (English India / Hindi)"
+                          className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md border border-[#E2E5EC] text-[#646978] hover:text-[#14151A] hover:border-[#FF5A1F] transition cursor-pointer"
+                        >
+                          {voiceLang === 'en-IN' ? 'EN' : 'HI'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={toggleVoiceInput}
+                          disabled={sending}
+                          title={listening ? 'Stop listening' : 'Speak your order'}
+                          aria-label={listening ? 'Stop voice input' : 'Start voice input'}
+                          className={`p-1.5 rounded-xl transition cursor-pointer ${
+                            listening
+                              ? 'bg-[#FF5A1F] text-white animate-pulse'
+                              : 'text-[#646978] hover:text-[#FF5A1F] hover:bg-[#FFF2EC]'
+                          }`}
+                        >
+                          {listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+                        </button>
+                      </div>
+                    )}
                   </div>
                   <button
                     type="submit"

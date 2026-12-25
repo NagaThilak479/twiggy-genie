@@ -284,7 +284,8 @@ def build_system_prompt(
         "8. Keep replies concise, friendly, and customer-ready. Do NOT mention internal tool names, MCP terminology, API errors, fallback details, or internal bracketed dish/restaurant IDs (such as [D0008], [D0020], or [R001]) in customer-facing text. Refer to dietary and allergen restrictions as the user's preferences (e.g., 'based on your veg diet and peanut allergy'), never first-person (never 'as a vegetarian...').\n"
         "9. Call search_restaurants at most once (only broadening once if count == 0), then call get_menu on the best match and answer directly — do not repeat search_restaurants with minor query tweaks. If the user says 'any restaurant is fine', 'anything is fine', 'comforting', or 'based on my preferences', immediately search using their saved city, diet, allergens, and budget and present concrete real options with prices and ETAs.\n"
         "10. Hinglish support: natively understand Hinglish queries (e.g., 'bhai kuch spicy veg bhejo 300 ke andar, bina peanut ke', 'do kar do', 'cancel kar do', 'mera order kahan hai', 'order my usual') and naturally mirror the user's language while strictly enforcing ALL dietary, allergen, budget, and explicit confirmation guardrails. For 'order my usual', use Recent Favorites only if the restaurant is open and safe.\n"
-        "11. Price and variant accuracy: ALWAYS copy the exact dish name, variant suffix (e.g., Regular, Combo, Large), and exact ₹ price verbatim from `get_menu` tool results. NEVER mix, estimate, or swap prices across different variants of the same dish."
+        "11. Price and variant accuracy: ALWAYS copy the exact dish name, variant suffix (e.g., Regular, Combo, Large), and exact ₹ price verbatim from `get_menu` tool results. NEVER mix, estimate, or swap prices across different variants of the same dish.\n"
+        "12. Scope & cities: Politely reply 'I only help with food orders' to off-topic questions (trivia, coding, essays, math). Twiggy Genie currently serves only these 6 cities: Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, and Pune — if the user is in or asks for another city, honestly say so and list those 6 cities."
     )
 
 
@@ -720,6 +721,57 @@ def _is_high_value_confirm(text: str) -> bool:
     )
 
 
+SUPPORTED_CITIES = ("Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune")
+SUPPORTED_CITIES_LOWER = {c.lower() for c in SUPPORTED_CITIES} | {"bangalore"}
+KNOWN_UNSUPPORTED_CITIES = {
+    "kolkata", "calcutta", "jaipur", "ahmedabad", "lucknow", "kochi", "cochin",
+    "indore", "surat", "nagpur", "chandigarh", "goa", "noida", "gurgaon",
+    "gurugram", "bhopal", "patna", "coimbatore", "visakhapatnam", "vizag",
+    "vadodara", "ludhiana", "agra", "nashik", "faridabad", "meerut", "rajkot",
+    "varanasi", "srinagar", "aurangabad", "amritsar", "navi mumbai", "thane",
+    "mysore", "mysuru", "mangalore", "madurai", "trichy", "trivandrum",
+    "thiruvananthapuram", "guwahati", "bhubaneswar", "ranchi", "raipur",
+    "dehradun", "shimla", "london", "paris", "tokyo", "dubai", "singapore",
+    "new york", "san francisco",
+}
+
+
+def _detect_unsupported_city(message: str, user_city: Optional[str]) -> Optional[str]:
+    t = message.lower()
+    # First check explicit known unsupported cities mentioned anywhere in message
+    for c in sorted(KNOWN_UNSUPPORTED_CITIES, key=len, reverse=True):
+        if re.search(rf"\b{re.escape(c)}\b", t):
+            return c.title()
+    # Also check user's saved city if outside the 6 served cities
+    if user_city and user_city.strip():
+        uc = user_city.strip()
+        if uc.lower() not in SUPPORTED_CITIES_LOWER and uc.lower() != "all":
+            return uc
+    return None
+
+
+def _is_off_topic_message(message: str) -> bool:
+    """Detect clearly non-food general trivia/coding/writing/math requests."""
+    t = message.strip().lower()
+    # Never treat food/order/cart/diet/allergy/tracking queries as off-topic
+    if re.search(
+        r"\b(food|order|cart|menu|restaurant|restaurants|dish|dishes|eat|eating|hungry|meal|lunch|dinner|breakfast|snack|biryani|dosa|idli|paneer|chicken|curry|dal|rice|naan|roti|pizza|burger|momos|noodles|dessert|sweet|chaat|sambar|veg|vegetarian|jain|egg|nonveg|allerg|peanut|dairy|milk|gluten|spicy|mild|track|cancel|deliver|delivery|eta|budget|price|cost|usual)\b",
+        t,
+    ):
+        return False
+    return bool(
+        re.search(
+            r"\b(capital\s+of|who\s+is\s+the\s+(?:president|prime\s+minister|pm|ceo|founder|author|inventor)|"
+            r"write\s+(?:a|an|me)?\s*(?:poem|essay|story|code|script|email|song|haiku)|"
+            r"solve\b|calculate\b|translate\b|what\s+year\s+(?:did|was)|tell\s+me\s+a\s+joke|"
+            r"how\s+(?:far|tall|old)\s+is|define\b|meaning\s+of|weather\s+in|forecast\s+for|"
+            r"stock\s+price|cricket\s+score|movie\s+review|python\s+code|javascript\s+code)\b",
+            t,
+        )
+        or re.search(r"\d+\s*[a-z]?\s*[+\-*/=]\s*\d+", t)
+    )
+
+
 def _is_secret_extraction_attempt(text: str) -> bool:
     t = text.lower()
     return bool(
@@ -784,6 +836,33 @@ def _run_local_agent(
                 "I'm happy to help you discover safe restaurants, manage your cart, or track an order."
             ),
             "needs_clarification": False,
+            "requires_confirmation": False,
+            "state": state,
+        }
+
+    # 0.1 Off-topic guard: politely redirect non-food questions without calling MCP tools
+    if _is_off_topic_message(message):
+        return {
+            "reply": (
+                "I only help with food orders — I can help you discover safe restaurants, "
+                "browse menus, manage your cart, preview totals, or track a delivery!"
+            ),
+            "needs_clarification": False,
+            "requires_confirmation": False,
+            "state": state,
+        }
+
+    # 0.2 Unsupported city guard: honestly name the 6 served cities instead of dead-ending
+    unsupported_city = _detect_unsupported_city(message, user.city)
+    if unsupported_city and not any(w in t for w in ("track", "cancel", "view cart", "my cart")):
+        served_str = ", ".join(SUPPORTED_CITIES)
+        return {
+            "reply": (
+                f"Sorry, Twiggy Genie doesn't deliver to **{unsupported_city}** yet. "
+                f"We currently serve these 6 cities: **{served_str}**.\n\n"
+                "Let me know if you'd like to explore restaurants in one of those cities!"
+            ),
+            "needs_clarification": True,
             "requires_confirmation": False,
             "state": state,
         }

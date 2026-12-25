@@ -24,8 +24,10 @@ from app.observability.events import (
     new_request_id,
 )
 from app.guardrails.safety import (
+    check_dish_exclusions,
     detect_prompt_injection,
     extract_chat_allergens,
+    extract_exclusions,
     normalize_allergens,
     normalize_diet,
     sanitize_untrusted_text,
@@ -132,6 +134,7 @@ NON_DISH_TOKENS = {
     "comfort", "comforting", "cozy", "warm", "hearty", "filling", "based",
     "preference", "preferences", "profile", "saved", "fine", "works", "either",
     "decide", "favorite", "favourite", "popular", "recommended",
+    "nahi", "nhi", "chahiye", "bina", "exclude", "excluding", "avoid", "mat", "daalna", "dalna",
 }
 
 ALLERGEN_MENTIONS = {
@@ -255,6 +258,8 @@ def build_system_prompt(
             saved_bits.append(f"cuisine={session_state['cuisine']}")
         if session_state.get("pending_confirmation_id"):
             saved_bits.append("pending_confirmation=active (awaiting user yes/no)")
+        if session_state.get("excluded_terms"):
+            saved_bits.append(f"excluded_terms=[{', '.join(session_state['excluded_terms'])}]")
         if saved_bits:
             context_lines.append("Conversation state: " + ", ".join(saved_bits) + ".")
         recs = session_state.get("last_recommended_dishes") or []
@@ -1313,6 +1318,13 @@ def _run_local_agent(
     min_spice, max_spice = _extract_spice(t)
     qty = _extract_quantity(t)
     cuisine, query = _extract_cuisine_and_query(t)
+    # Strip any active excluded terms out of search query/cuisine so "biryani no chicken" searches "biryani"
+    active_exclusions = [str(x).lower() for x in (state.get("excluded_terms") or []) if x]
+    if query and active_exclusions:
+        kept_q = [w for w in query.split() if not any(w == ex or w == f"{ex}s" for ex in active_exclusions)]
+        query = " ".join(kept_q) if kept_q else None
+    if cuisine and active_exclusions and any(ex in cuisine.lower() for ex in active_exclusions):
+        cuisine = None
     if cuisine:
         state["cuisine"] = cuisine
         state["pending_cuisine"] = cuisine
@@ -1761,6 +1773,18 @@ def run_genie_turn(
             severity="info",
         )
 
+    # Persist any exclusions stated in chat (English or Hinglish) for this session
+    stated_exclusions = extract_exclusions(message)
+    sess_state = dict(session.context_state or {})
+    existing_exclusions = [str(x).lower() for x in (sess_state.get("excluded_terms") or []) if x]
+    merged_exclusions = list(dict.fromkeys([*existing_exclusions, *stated_exclusions]))
+    if merged_exclusions != existing_exclusions:
+        sess_state["excluded_terms"] = merged_exclusions
+        session.context_state = sess_state
+        db.add(session)
+        db.commit()
+        db.refresh(session)
+
     override = current_llm_override.get()
     requested_provider = override[0] if override else get_settings().active_llm_provider()
     requested_model = (override[1] if override else None) or get_settings().llm_model or None
@@ -1809,15 +1833,40 @@ def run_genie_turn(
 
     def _run_tool(tool_name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         nonlocal rec_restaurants, rec_dishes, order_preview, active_order
+        eff_args = dict(args or {})
+        if merged_exclusions:
+            if tool_name in {"search_restaurants", "get_menu"}:
+                prior_ex = [x.strip() for x in str(eff_args.get("exclude") or "").split(",") if x.strip()]
+                eff_args["exclude"] = ",".join(dict.fromkeys([*prior_ex, *merged_exclusions]))
+            elif tool_name == "add_to_cart" and eff_args.get("dish_id"):
+                try:
+                    dish_check = commerce.get_dish(db, user, str(eff_args["dish_id"]))
+                    ex_ok, ex_reason = check_dish_exclusions(dish_check.name, merged_exclusions)
+                    if not ex_ok:
+                        blocked = {"ok": False, "code": "exclusion_violation", "error": ex_reason}
+                        tool_trace.append(
+                            ToolTraceItem(
+                                tool=tool_name,
+                                arguments=eff_args,
+                                result_summary=f"Blocked (exclusion_violation): {ex_reason}",
+                                ok=False,
+                                latency_ms=0.1,
+                            )
+                        )
+                        if on_event:
+                            on_event("tool_result", tool_trace[-1].model_dump())
+                        return blocked
+                except commerce.CommerceError:
+                    pass
         if on_event:
-            on_event("tool_call", {"tool": tool_name, "arguments": args})
+            on_event("tool_call", {"tool": tool_name, "arguments": eff_args})
         ts = time.perf_counter()
-        res = execute_mcp_tool(tool_name, args, user_id=user.id)
+        res = execute_mcp_tool(tool_name, eff_args, user_id=user.id)
         elapsed_ms = round((time.perf_counter() - ts) * 1000, 1)
         summary = summarize_tool_result(tool_name, res)
         item = ToolTraceItem(
             tool=tool_name,
-            arguments=args,
+            arguments=eff_args,
             result_summary=summary,
             ok=bool(res.get("ok", True)),
             latency_ms=elapsed_ms,

@@ -21,6 +21,7 @@ from app.guardrails.safety import (
     check_allergen_safety,
     check_budget_constraints,
     check_diet_compatibility,
+    check_dish_exclusions,
     check_dish_safety,
     detect_prompt_injection,
     normalize_allergens,
@@ -192,6 +193,7 @@ def search_restaurants(
     max_spice: Optional[int] = None,
     open_only: bool = True,
     respect_user_profile: bool = True,
+    exclude_terms: Optional[List[str]] = None,
     limit: int = 20,
 ) -> RestaurantSearchOut:
     """Search and rank restaurants with dish-level safety & ETA filtering."""
@@ -281,13 +283,17 @@ def search_restaurants(
                 eta_d = estimate_eta(r.lat, r.lng, u_lat, u_lng, prep_minutes=d.prep_minutes)
                 if eta_d.eta_minutes > max_eta_minutes:
                     continue
+            if exclude_terms:
+                ex_ok, _ = check_dish_exclusions(d.name, exclude_terms)
+                if not ex_ok:
+                    continue
             if q_lower and not rest_text_match and q_lower not in d.name.lower():
                 continue
             matching_dishes.append(d)
 
         if q_lower and not rest_text_match and not matching_dishes:
             continue
-        if (veg_only or jain_only or max_price is not None or min_spice is not None or max_spice is not None or max_eta_minutes is not None) and not matching_dishes:
+        if (veg_only or jain_only or max_price is not None or min_spice is not None or max_spice is not None or max_eta_minutes is not None or exclude_terms) and not matching_dishes:
             continue
         if respect_user_profile and not matching_dishes and r.dishes:
             continue
@@ -338,6 +344,7 @@ def get_menu(
     max_price: Optional[float] = None,
     min_spice: Optional[int] = None,
     max_spice: Optional[int] = None,
+    exclude_terms: Optional[List[str]] = None,
 ) -> MenuOut:
     """Retrieve a restaurant's menu annotated with per-user safety & ETA."""
     r = db.scalar(
@@ -376,6 +383,10 @@ def get_menu(
             continue
         if max_spice is not None and d.spice_level > max_spice:
             continue
+        if exclude_terms:
+            ex_ok, _ = check_dish_exclusions(d.name, exclude_terms)
+            if not ex_ok:
+                continue
         dishes_out.append(dto)
 
     min_prep = min((d.prep_minutes for d in r.dishes), default=15)

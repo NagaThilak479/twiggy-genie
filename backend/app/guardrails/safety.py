@@ -409,3 +409,69 @@ def extract_chat_allergens(text: Optional[str]) -> List[str]:
                 if canonical not in found:
                     found.append(canonical)
     return found
+
+
+EXCLUSION_STOPWORDS = {
+    "a", "an", "the", "my", "me", "i", "is", "are", "and", "or", "aur", "ke", "ka", "ki",
+    "to", "for", "of", "in", "on", "at", "with", "any", "some", "more", "less", "extra",
+    "please", "pls", "plz", "thanks", "thank", "preference", "preferences", "limit",
+    "budget", "order", "orders", "cart", "problem", "issue", "matter", "worries", "worry",
+    "rush", "hurry", "doubt", "idea", "clue", "spice", "spicy", "allergy", "allergies",
+    "allergen", "allergens", "confirmation", "confirm", "item", "items", "dish", "dishes",
+    "food", "meal", "meals", "place", "restaurant", "restaurants", "one", "two", "this",
+    "that", "it", "them", "nahi", "nhi", "chahiye", "daalna", "dalna", "mat", "bina",
+}
+
+
+def extract_exclusions(text: Optional[str]) -> List[str]:
+    """Extract general dish/ingredient exclusion terms in English or Hinglish.
+
+    Examples:
+    - "no chicken", "without chicken", "exclude paneer", "avoid mushroom"
+    - "chicken nahi chahiye", "bina onion aur garlic ke", "paneer mat daalna"
+    """
+    if not text:
+        return []
+    t = text.lower()
+    raw_chunks: List[str] = []
+
+    # Skip negation phrases aimed at actions/allergies rather than food items
+    patterns = [
+        r"\b(?:no|without|exclude|excluding|avoid|skip|minus|hold\s+the)\s+([a-z][a-z\s,&/\-]{1,40}?)(?=[.!?;]|(?:\b(?:please|pls|plz|under|below|within|in|near|from|for|that|which|biryani|dosa|idli|curry|pizza|rice|noodles|lunch|dinner|breakfast|meal|meals|dish|dishes|food|option|options|chahiye|hai|hi|he|to)\b)|$)",
+        r"\bbina\s+([a-z][a-z\s,&/\-]{1,40}?)(?=[.!?;]|(?:\b(?:ke|ka|ki|please|under|below|chahiye|bhejo|do|de|ordered|order|wala|wali)\b)|$)",
+        r"\b([a-z]{3,24})\s+(?:nahi|nhi)\s+chahiye\b",
+        r"\b([a-z]{3,24})\s+mat\s+(?:daalna|dalna|rakhna|add\s+karna|dalo)\b",
+    ]
+    for pat in patterns:
+        for m in re.finditer(pat, t):
+            chunk = m.group(1).strip()
+            # Split compound lists like "onion aur garlic" or "chicken, egg"
+            parts = re.split(r"\s*(?:,|&|/|\band\b|\baur\b|\bor\b|\bya\b)\s*", chunk)
+            for p in parts:
+                p_clean = p.strip(" -_")
+                if not p_clean:
+                    continue
+                tokens = [tok for tok in re.findall(r"[a-z]+", p_clean) if len(tok) >= 3 and tok not in EXCLUSION_STOPWORDS]
+                if tokens:
+                    # Keep single-word ingredient/dish token (avoid capturing trailing sentence phrases)
+                    term = tokens[0]
+                    if term not in raw_chunks:
+                        raw_chunks.append(term)
+    return raw_chunks
+
+
+def check_dish_exclusions(
+    dish_name: str,
+    excluded_terms: Optional[Iterable[str]],
+) -> Tuple[bool, Optional[str]]:
+    """Return (allowed, reason) checking a dish name against general excluded terms."""
+    if not excluded_terms:
+        return True, None
+    name_low = (dish_name or "").lower()
+    for raw_term in excluded_terms:
+        term = str(raw_term or "").strip().lower()
+        if not term:
+            continue
+        if re.search(rf"\b{re.escape(term)}s?\b", name_low):
+            return False, f"Dish '{dish_name}' contains excluded term '{term}'."
+    return True, None

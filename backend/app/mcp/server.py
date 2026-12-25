@@ -179,9 +179,11 @@ def search_restaurants(
     min_spice: Optional[int] = None,
     max_spice: Optional[int] = None,
     open_only: bool = True,
+    exclude: Optional[str] = None,
     limit: int = 15,
 ) -> Dict[str, Any]:
     def _run(db, user):
+        ex_list = [t.strip() for t in exclude.split(",") if t.strip()] if exclude else None
         res = commerce.search_restaurants(
             db=db,
             user=user,
@@ -198,6 +200,7 @@ def search_restaurants(
             max_spice=max_spice,
             open_only=open_only,
             respect_user_profile=True,
+            exclude_terms=ex_list,
             limit=limit,
         )
         data = res.model_dump(mode="json")
@@ -226,8 +229,10 @@ def get_menu(
     max_price: Optional[float] = None,
     min_spice: Optional[int] = None,
     max_spice: Optional[int] = None,
+    exclude: Optional[str] = None,
 ) -> Dict[str, Any]:
     def _run(db, user):
+        ex_list = [t.strip() for t in exclude.split(",") if t.strip()] if exclude else None
         res = commerce.get_menu(
             db=db,
             user=user,
@@ -237,6 +242,7 @@ def get_menu(
             max_price=max_price,
             min_spice=min_spice,
             max_spice=max_spice,
+            exclude_terms=ex_list,
         )
         data = res.model_dump(mode="json")
         data["restaurant"] = _sanitize_restaurant_dict(data["restaurant"])

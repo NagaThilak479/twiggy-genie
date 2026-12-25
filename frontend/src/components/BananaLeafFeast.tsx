@@ -111,7 +111,7 @@ const FEAST_DISHES: FeastDish[] = [
     price: 110,
     vegType: 'veg',
     note: 'Warm cardamom syrup sweet',
-    image: 'https://images.unsplash.com/photo-1551024601-bec78aea704b?auto=format&fit=crop&w=500&h=500&q=82',
+    image: 'https://images.unsplash.com/photo-1666190092159-3171cf0fbb12?auto=format&fit=crop&w=500&h=500&q=82',
     left: '82%',
     top: '72%',
     sizeClass: 'w-22 h-22 lg:w-24 lg:h-24',
@@ -151,6 +151,9 @@ const BananaLeafSVG: React.FC<{ className?: string }> = ({ className }) => (
       <filter id="leafShadow" x="-5%" y="-5%" width="110%" height="120%">
         <feDropShadow dx="0" dy="22" stdDeviation="20" floodColor="#090503" floodOpacity="0.72" />
       </filter>
+      <clipPath id="bananaLeafClip">
+        <path d="M36 250 C 48 168, 128 74, 280 56 C 460 35, 760 28, 946 82 C 1020 104, 1068 176, 1074 250 C 1066 324, 1018 396, 942 418 C 760 472, 460 465, 280 444 C 128 426, 48 332, 36 250 Z" />
+      </clipPath>
     </defs>
 
     {/* Organic Banana Leaf Silhouette */}
@@ -164,41 +167,43 @@ const BananaLeafSVG: React.FC<{ className?: string }> = ({ className }) => (
         fill="url(#leafHighlight)"
       />
 
-      {/* Subtle parallel lateral leaf ribs */}
-      {Array.from({ length: 24 }).map((_, i) => {
-        const x = 92 + i * 39;
-        return (
-          <g key={i} opacity="0.16">
-            <path
-              d={`M ${x} 248 Q ${x + 12} 145 ${x + 36} 56`}
-              stroke="#B5F2A7"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-            />
-            <path
-              d={`M ${x} 252 Q ${x + 12} 355 ${x + 36} 444`}
-              stroke="#0F3A1C"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-            />
-          </g>
-        );
-      })}
+      {/* Clipped internal leaf ribs and central midrib so veins never extend past edges */}
+      <g clipPath="url(#bananaLeafClip)">
+        {Array.from({ length: 24 }).map((_, i) => {
+          const x = 92 + i * 39;
+          return (
+            <g key={i} opacity="0.16">
+              <path
+                d={`M ${x} 248 Q ${x + 12} 145 ${x + 36} 40`}
+                stroke="#B5F2A7"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+              />
+              <path
+                d={`M ${x} 252 Q ${x + 12} 355 ${x + 36} 460`}
+                stroke="#0F3A1C"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+              />
+            </g>
+          );
+        })}
 
-      {/* Central leaf stem / midrib */}
-      <path
-        d="M 10 250 Q 320 242, 560 248 T 1076 250"
-        stroke="url(#midribGrad)"
-        strokeWidth="6"
-        strokeLinecap="round"
-      />
-      <path
-        d="M 12 248 Q 320 240, 560 246 T 1074 248"
-        stroke="#D4FBC9"
-        strokeOpacity="0.45"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-      />
+        {/* Central leaf stem / midrib */}
+        <path
+          d="M 10 250 Q 320 242, 560 248 T 1076 250"
+          stroke="url(#midribGrad)"
+          strokeWidth="6"
+          strokeLinecap="round"
+        />
+        <path
+          d="M 12 248 Q 320 240, 560 246 T 1074 248"
+          stroke="#D4FBC9"
+          strokeOpacity="0.45"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+        />
+      </g>
     </g>
   </svg>
 );

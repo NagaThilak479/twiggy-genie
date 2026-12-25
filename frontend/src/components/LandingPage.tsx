@@ -26,7 +26,7 @@ const SHOWCASE_ORBIT_DISHES: OrbitDish[] = [
     subtitle: 'Paneer Tikka',
     image: 'https://images.unsplash.com/photo-1567188040759-fb8a883dc6d8?auto=format&fit=crop&w=700&h=700&q=85',
     alt: 'Grilled Paneer Tikka with peppers and spices',
-    eyebrow: 'Catalog #D2727 · Veg · Dairy',
+    eyebrow: 'Signature Pick · Veg · Dairy',
     label: 'Paneer\nTikka',
     rating: 4.8,
     chef: 'Urban Darbar 110',
@@ -42,7 +42,7 @@ const SHOWCASE_ORBIT_DISHES: OrbitDish[] = [
     subtitle: 'Biryani',
     image: 'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?auto=format&fit=crop&w=700&h=700&q=85',
     alt: 'Aromatic Hyderabadi Biryani served in a bowl',
-    eyebrow: 'Catalog #D1676 · Veg · Tree Nut',
+    eyebrow: 'Signature Pick · Veg · Tree Nut',
     label: 'Hyderabadi\nBiryani',
     rating: 4.9,
     chef: 'Masala Cafe 68',
@@ -58,7 +58,7 @@ const SHOWCASE_ORBIT_DISHES: OrbitDish[] = [
     subtitle: 'Masala Dosa',
     image: 'https://images.unsplash.com/photo-1668236543090-82eba5ee5976?auto=format&fit=crop&w=700&h=700&q=85',
     alt: 'Golden crispy Masala Dosa with chutneys and sambar',
-    eyebrow: 'Catalog #D0446 · Veg · Allergen-Free',
+    eyebrow: 'Signature Pick · Veg · Allergen-Free',
     label: 'Masala\nDosa',
     rating: 4.9,
     chef: 'Masala Junction 18',
@@ -124,8 +124,8 @@ const HERO_IMAGES: FloatingImage[] = [
     animationDelay: '2.3s',
   },
   {
-    src: 'https://images.unsplash.com/photo-1551024601-bec78aea704b?auto=format&fit=crop&w=360&h=360&q=82',
-    alt: 'Warm Indian sweet dessert',
+    src: 'https://images.unsplash.com/photo-1666190092159-3171cf0fbb12?auto=format&fit=crop&w=360&h=360&q=82',
+    alt: 'Warm syrupy Gulab Jamun dessert',
     className:
       'w-18 h-18 sm:w-24 sm:h-24 md:w-28 md:h-28 bottom-4 left-3 sm:bottom-10 sm:left-12 lg:left-24 rounded-full object-cover ring-4 ring-white/95 shadow-xl animate-float',
     animationDelay: '2.9s',
@@ -273,10 +273,29 @@ export const LandingPage: React.FC<Props> = ({
     }
     let active = true;
     api
-      .searchRestaurants({ city: 'all', open_only: true, respect_user_profile: false, limit: 6 })
+      .searchRestaurants({ city: 'all', open_only: true, respect_user_profile: false, limit: 24 })
       .then((res) => {
         if (active && res.restaurants.length > 0) {
-          setLiveRestaurants(res.restaurants.slice(0, 6));
+          // Prefer lower-ETA open kitchens with varied cuisines for a crisp homepage showcase
+          const sorted = [...res.restaurants].sort((a, b) => {
+            const etaDiff = (a.estimated_eta_minutes ?? 99) - (b.estimated_eta_minutes ?? 99);
+            if (etaDiff !== 0) return etaDiff;
+            return (b.rating ?? 0) - (a.rating ?? 0);
+          });
+          const picked: Restaurant[] = [];
+          const seenCuisines = new Set<string>();
+          for (const r of sorted) {
+            if (picked.length >= 6) break;
+            if (!seenCuisines.has(r.cuisine)) {
+              picked.push(r);
+              seenCuisines.add(r.cuisine);
+            }
+          }
+          for (const r of sorted) {
+            if (picked.length >= 6) break;
+            if (!picked.some((p) => p.id === r.id)) picked.push(r);
+          }
+          setLiveRestaurants(picked);
         }
       })
       .catch(() => {

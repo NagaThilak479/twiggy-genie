@@ -905,7 +905,6 @@ export default function App() {
                                         <div>
                                           <div className="flex items-center justify-between gap-1 mb-1">
                                             <DietBadge vegType={d.veg_type} jainFriendly={d.jain_friendly} />
-                                            <span className="text-[10px] font-mono text-[#9CA3AF]">{d.id}</span>
                                           </div>
                                           <div className="text-xs font-bold text-[#14151A]">{d.name}</div>
                                           {d.restaurant_name && (

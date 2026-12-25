@@ -151,7 +151,6 @@ export const CartPanel: React.FC<Props> = ({
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 mb-1">
                         <DietBadge vegType={item.veg_type} jainFriendly={item.jain_friendly} />
-                        <span className="text-[10px] font-mono text-[#9CA3AF]">{item.dish_id}</span>
                       </div>
                       <h4 className="text-xs font-semibold text-[#14151A] leading-snug">{item.dish_name}</h4>
                       <p className="text-[11px] text-[#646978] mt-0.5">₹{item.unit_price.toFixed(0)} each</p>

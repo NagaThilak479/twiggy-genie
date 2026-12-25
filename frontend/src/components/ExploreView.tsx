@@ -226,7 +226,6 @@ export const ExploreView: React.FC<Props> = ({ user, onAddToCart, initialCuisine
                   <div className="flex items-center justify-between gap-2 mb-1.5">
                     <div className="flex items-center gap-1.5">
                       <DietBadge vegType={d.veg_type} jainFriendly={d.jain_friendly} />
-                      <span className="text-[10px] font-mono text-[#9CA3AF]">{d.id}</span>
                     </div>
                     <SafetyChip safe={Boolean(d.eligible_for_user)} />
                   </div>

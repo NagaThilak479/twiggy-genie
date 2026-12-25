@@ -36,9 +36,10 @@ export const CUISINE_IMAGE_POOLS: Record<string, string[]> = {
     'https://images.unsplash.com/photo-1567188040759-fb8a883dc6d8?auto=format&fit=crop&w=700&h=460&q=82',
   ],
   Desserts: [
-    'https://images.unsplash.com/photo-1551024601-bec78aea704b?auto=format&fit=crop&w=700&h=460&q=82',
+    'https://images.unsplash.com/photo-1666190092159-3171cf0fbb12?auto=format&fit=crop&w=700&h=460&q=82',
+    'https://images.unsplash.com/photo-1694402594431-23c594be1745?auto=format&fit=crop&w=700&h=460&q=82',
+    'https://images.unsplash.com/photo-1695568181440-aca4dac18650?auto=format&fit=crop&w=700&h=460&q=82',
     'https://images.unsplash.com/photo-1578985545062-69928b1d9587?auto=format&fit=crop&w=700&h=460&q=82',
-    'https://images.unsplash.com/photo-1488477181946-6428a0291777?auto=format&fit=crop&w=700&h=460&q=82',
   ],
   Seafood: [
     'https://images.unsplash.com/photo-1559847844-5315695dadae?auto=format&fit=crop&w=700&h=460&q=82',

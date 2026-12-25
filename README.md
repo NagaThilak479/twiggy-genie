@@ -1,6 +1,9 @@
 # Twiggy Genie
 
-**AI-Native Food Ordering Platform** uniting a **Commerce REST API**, an authenticated remote **MCP Server (`/mcp`)**, the conversational **Genie AI Agent**, **Live Food Delivery Tracking**, and an authenticated **Developer Observability Console**.
+**Live Production App:** https://twiggy-genie-fullstack.vercel.app/  
+**Health Check:** https://twiggy-genie-fullstack.vercel.app/health · **API Docs:** https://twiggy-genie-fullstack.vercel.app/docs · **MCP Endpoint:** `https://twiggy-genie-fullstack.vercel.app/mcp`
+
+**AI-Native Food Ordering Platform** uniting a **Commerce REST API**, an authenticated remote **MCP Server (`/mcp`)**, the conversational **Genie AI Agent**, **Live Food Delivery Tracking**, and an authenticated **Developer Observability Console** — deployed on Vercel Services (`sin1` Singapore, co-located with Neon PostgreSQL Singapore).
 
 All interfaces share one backend business-logic layer (`backend/app/services/commerce.py`), deterministic ETA calculator, single-use confirmation token workflow, and backend-enforced safety guardrails.
 
@@ -8,10 +11,17 @@ All interfaces share one backend business-logic layer (`backend/app/services/com
 
 ## Key Features
 
-- **Customer Experience:** Public landing page (`FloatingFoodHero` + `DishOrbitCarousel`), `Home / Explore / My Orders / Profile` navigation, Genie conversational ordering, order confirmation modal, and interactive **Leaflet + OpenStreetMap** delivery tracking (7-stage timeline, moving courier, ETA, remaining distance, explicit **`DEMO SIMULATION`** mode vs **`LIVE GPS`** partner endpoint).
+- **Customer Experience:** Editorial landing page with circular Indian dish Hero (`FloatingFoodHero`), **6-City Showcase Strip**, interactive **Banana-Leaf Feast (`Saapadu / Thali`)** with unfurling SVG leaf + staggered steel-katori dishes + tap-to-order into Genie, `DishOrbitCarousel`, photo-backed food categories & featured kitchens, Swiggy-style **Explore** quick-filter pills (`Under 30 mins`, `4.5+ Rated`, `Under ₹300`, `Jain Friendly`), authentic **FSSAI Veg/Non-Veg/Egg** square indicators, free-delivery progress bar & bill breakdown in Live Cart, and interactive **CartoDB Voyager + Leaflet** delivery tracking (7-stage timeline, moving courier, explicit **`DEMO SIMULATION`** vs **`LIVE GPS`** labeling).
+- **Bonus & Good-to-Have Live Features:**
+  - **Voice Ordering (Speech In & Speech Out):** Browser Web Speech API mic input (`en-IN` / `hi-IN`) + `speechSynthesis` Voice Replies toggle and per-message speak button.
+  - **Native Hinglish Support:** Understands and mirrors queries like *"bhai kuch spicy veg bhejo 300 ke andar, bina peanut ke"*, *"do kar do"*, *"cancel kar do"*, and *"mera order kahan hai"* with all backend guardrails intact.
+  - **Time-of-Day & Live Weather Suggestions:** `GET /api/agent/suggestions` computes IST meal slot and fetches live city weather via Open-Meteo (15-min cache, graceful offline fallback).
+  - **Interactive Banana-Leaf Feast (`Saapadu / Thali`):** Unfurling SVG banana leaf with clipped veins, 8 staggered steel-katori Indian dishes, hover price/Veg tooltips, `Serve again` replay, and pre-filled Genie craving on click.
+  - **G2 Preference Memory:** Recent non-cancelled orders injected into Genie context for *"order my usual"* (re-validated against open hours & safety rules).
+  - **G3 Live SSE Order Status Pushes:** Real-time order milestone transitions streamed directly into Genie chat via `subscribeTrackingSSE`.
 - **Protected Developer Routes:** `#dev/mcp` (MCP Inspector) and `#dev/live` (Live Testing & SSE Observability Dashboard), gated behind `user.role in {"developer", "admin"}` (`DEVELOPER_EMAILS`). Normal customers see `403 Access Restricted`.
 - **Authenticated MCP Server (`/mcp`):** Streamable HTTP (`mcp 2.x` Python SDK) exposing exactly the 8 required tools (`search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`) with Bearer JWT auth.
-- **Security & Guardrails:** Strict `veg` / `jain` / `eggetarian` / `nonveg` diet rules, allergen alias & dish-text/uncertainty blocking, budget enforcement, mandatory `confirm_high_value=true` above ₹2,000, single-use expiring snapshot-bound confirmation IDs, prompt-injection sanitization, secret/prompt-exfiltration refusal, and cross-user isolation.
+- **Security & Guardrails:** Strict `veg` / `jain` / `eggetarian` / `nonveg` diet rules, allergen alias & dish-text/uncertainty blocking, budget enforcement, mandatory `confirm_high_value=true` above ₹2,000, single-use expiring snapshot-bound confirmation IDs, prompt-injection sanitization, secret/prompt-exfiltration refusal, verbatim `get_menu` price/variant accuracy rule, and cross-user isolation.
 
 ---
 
@@ -101,19 +111,20 @@ python scripts/run_eval.py --provider gemini --intent-ids 1,4 --skip-adversarial
 | **Average MCP tool calls** | **3.02 / intent** | Real 8-tool MCP dispatch layer |
 | **Average latency** | **43.3 ms** | Local rule engine only |
 | **Estimated LLM cost** | **$0.000000** | Local deterministic engine (`0/0` tokens) |
-| **External MCP SDK (`verify_mcp_external.py`)** | **14 / 14 passed** | Real TCP Streamable HTTP over `/mcp` |
-| **Backend pytest (`python -m pytest -q`)** | **110 / 110 passed** | `33.66s`, `0` failures |
-| **Frontend production build (`npm run build`)** | **PASS** | `tsc -b && vite build`, `1604` modules, `4.82s` |
+| **External MCP SDK (Local `verify_mcp_external.py`)** | **14 / 14 passed** | Real TCP Streamable HTTP over `/mcp` |
+| **Live Production MCP Contract (`/mcp`)** | **24 / 24 passed** | `https://twiggy-genie-fullstack.vercel.app/mcp` — all 4 eval diets, all 8 tools, all 5 hidden traps (allergen, diet, closed restaurant `R091`, invalid/reused `confirmation_id`, `> ₹2,000` gate), and cross-user isolation |
+| **Backend pytest (`python -m pytest -q`)** | **136 / 136 passed** | `0` failures, `0` warnings (includes Bonus features, cuisine fallback, reliability, guardrails, monitoring & tracking) |
+| **Frontend production build (`npm run build`)** | **PASS** | `tsc -b && vite build`, `1606` modules, `0` errors |
 
-> **Live Gemini status:** `gemini-4-hydrogen` is confirmed listed on `/v1beta/models` for the configured API key, but previously experienced intermittent upstream HTTP `429`/`503`/`ReadTimeout`. Live Gemini evaluations are strictly separated in Bucket B (success) vs Bucket C (failed/fallback) and are never fabricated or mixed into Bucket A.
+> **Live Gemini status:** Production runs `gemini-4-hydrogen` primary with automatic failover to verified `gemini-flash-lite-latest` and `gemini-3.5-flash-lite` (when upstream returns `429`/`503`/timeout before any mutating tool). Live Gemini evaluations are strictly separated in Bucket B (success) vs Bucket C (failed/fallback) and are never fabricated or mixed into Bucket A.
 
-### Connecting an External MCP Client
+### Connecting an External MCP Client (Production)
 
 ```json
 {
   "mcpServers": {
     "twiggy-genie": {
-      "url": "http://localhost:8000/mcp",
+      "url": "https://twiggy-genie-fullstack.vercel.app/mcp",
       "transport": "streamable-http",
       "headers": {
         "Authorization": "Bearer <TOKEN_FROM_POST_API_EVAL_TOKEN>"
@@ -123,12 +134,22 @@ python scripts/run_eval.py --provider gemini --intent-ids 1,4 --skip-adversarial
 }
 ```
 
-Obtain a fresh isolated test token via:
+Obtain a fresh isolated test token for any diet profile (`veg`, `jain`, `eggetarian`, `nonveg`):
 
 ```bash
-curl -X POST http://localhost:8000/api/eval/token \
+curl -X POST https://twiggy-genie-fullstack.vercel.app/api/eval/token \
   -H "Content-Type: application/json" \
   -d '{"diet":"veg","allergens":["peanuts"],"city":"Chennai","budget":500}'
+```
+
+Quick production `/mcp` tool-discovery check with your Bearer token:
+
+```bash
+curl -X POST https://twiggy-genie-fullstack.vercel.app/mcp \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -H "Authorization: Bearer <YOUR_TOKEN>" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 ```
 
 ---
@@ -138,7 +159,7 @@ curl -X POST http://localhost:8000/api/eval/token \
 - **Source dish dataset has no `description` column:** Allergen text defense checks structured `dish_allergens`, uncertainty tokens, and `dish_name` (and accepts an optional `dish_description` parameter for future catalogs).
 - **Dataset dish coverage:** Exact keyword `shawarma` has `0` dishes in the 3,000-dish dataset (`idli` has `62` dishes, including `Idli Sambar`). Genie normalizes `idly → idli` and honestly reports missing dishes instead of inventing them.
 - **Vercel serverless execution limits:** On `twiggy-genie-fullstack` (Hobby Fluid Compute, `300s` maxDuration), `TrackingHub`, `_ObservabilityHub`, and `rate_limiter` are process-local (SSE clients replay persisted Neon rows via `after_id` / `Last-Event-ID`). Background daemon threads (`action: "start"` demo tracking and background eval runs) may freeze after the HTTP response completes; synchronous `action: "step"` updates persist reliably.
-- **Region latency:** Vercel Hobby runs functions in `iad1` while Neon is in Singapore, adding cross-region DB round-trip latency.
+- **Region co-location:** Root `vercel.json` sets `"regions": ["sin1"]` (Singapore), co-locating FastAPI functions with Neon PostgreSQL Singapore.
 - **Live device GPS not yet field-tested:** `POST /api/orders/{order_id}/location` (`LIVE_GPS`) is verified by automated tests; the web tracking demo runs explicitly in **`DEMO SIMULATION`** mode until paired with a real delivery-partner mobile app.
 - **No live stock/inventory count in dataset:** Order limits enforce quantity bounds (`1..50`) rather than live kitchen inventory counts.
 - **Docker build not executed in local Windows environment:** `Dockerfile` is retained for optional container hosting, though Docker CLI is not installed locally.

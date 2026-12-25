@@ -360,7 +360,7 @@ export const LandingPage: React.FC<Props> = ({
       </header>
 
       <main id="top" className="flex-1">
-        {/* 2. FloatingFoodHero (21st.dev hero-section-7, CRAV warm-cream + orange) */}
+        {/* 2. FloatingFoodHero (21st.dev hero-section-7, warm-cream + orange) */}
         <FloatingFoodHero
           title="Your cravings. One conversation away."
           description="Discover restaurants, explore menus and order your favourite food through the power of AI."
@@ -419,7 +419,7 @@ export const LandingPage: React.FC<Props> = ({
           }
         />
 
-        {/* Editorial Contrast Ticker Band (CRAV aesthetic) */}
+        {/* Editorial Contrast Ticker Band */}
         <section className="bg-[#14151A] text-white border-y border-[#2A2D38] py-4 overflow-hidden">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-wrap items-center justify-center gap-x-8 gap-y-2 text-[11px] sm:text-xs font-bold uppercase tracking-[0.16em]">
             <span className="inline-flex items-center gap-2 text-[#FF8A5C]">

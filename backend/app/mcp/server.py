@@ -162,7 +162,8 @@ def _sanitize_restaurant_dict(r: Dict[str, Any]) -> Dict[str, Any]:
     name="search_restaurants",
     description=(
         "Search open restaurants matching cuisine, city, dish keywords, vegetarian/Jain filter, "
-        "price, spice level, rating, and delivery ETA while enforcing the user's diet and allergens."
+        "price, spice level, rating, and delivery ETA while enforcing the user's diet and allergens. "
+        "Valid exact cuisine values: Biryani, Chinese, Desserts, Healthy, North Indian, Seafood, South Indian, Street Food."
     ),
 )
 def search_restaurants(
@@ -239,6 +240,26 @@ def get_menu(
         )
         data = res.model_dump(mode="json")
         data["restaurant"] = _sanitize_restaurant_dict(data["restaurant"])
+        # When filters (query/max_price/spice) return 0 dishes but safe items exist, provide closest safe options
+        if data.get("dish_count", 0) == 0 and data.get("eligible_count", 0) > 0:
+            full_menu = commerce.get_menu(db=db, user=user, restaurant_id=restaurant_id, only_eligible=True)
+            cheapest = sorted(full_menu.dishes, key=lambda d: d.price)[:3]
+            if cheapest:
+                min_p = cheapest[0].price
+                data["hint"] = (
+                    f"No dishes matched all filters, but {data['eligible_count']} safe dish(es) are available "
+                    f"starting at ₹{min_p:.0f}."
+                )
+                data["closest_safe_options"] = [
+                    {
+                        "id": d.id,
+                        "name": d.name,
+                        "price": round(d.price, 2),
+                        "spice_level": d.spice_level,
+                        "estimated_eta_minutes": d.estimated_eta_minutes,
+                    }
+                    for d in cheapest
+                ]
         data["ok"] = True
         return data
 
@@ -427,7 +448,7 @@ def get_mcp_tool_definitions() -> List[Dict[str, Any]]:
                     "type": "object",
                     "properties": {
                         "query": {"type": "string", "description": "Optional restaurant, cuisine, or dish keyword."},
-                        "cuisine": {"type": "string", "description": "Cuisine filter (e.g., South Indian, Chinese, Biryani, Desserts, North Indian, Healthy, Street Food, Seafood)."},
+                        "cuisine": {"type": "string", "description": "Valid exact cuisine values: Biryani, Chinese, Desserts, Healthy, North Indian, Seafood, South Indian, Street Food."},
                         "city": {"type": "string", "description": "City name (defaults to user profile city)."},
                         "veg_only": {"type": "boolean"},
                         "jain_only": {"type": "boolean"},

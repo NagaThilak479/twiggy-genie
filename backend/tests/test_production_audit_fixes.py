@@ -188,3 +188,34 @@ def test_eval_token_rejects_invalid_diet_and_budget(client):
 
     zero_budget = client.post("/api/eval/token", json={"diet": "veg", "city": "Bengaluru", "budget": 0})
     assert zero_budget.status_code == 422
+
+
+def test_search_restaurants_cuisine_fallback_and_get_menu_hint(client, make_eval_headers):
+    from app.database import SessionLocal
+    from app.models.entities import User
+    from app.services import commerce
+
+    h, _ = make_eval_headers(diet="veg", allergens=["peanut"], city="Bengaluru", budget=500)
+    # Dataset has 0 restaurants in Bengaluru with cuisine='Biryani', but R031 is named 'Biryani Express 31'
+    sr = client.get("/api/restaurants?city=Bengaluru&cuisine=Biryani&veg_only=true&open_only=true", headers=h)
+    assert sr.status_code == 200
+    names = [r["name"] for r in sr.json()["restaurants"]]
+    assert any("biryani" in n.lower() for n in names)
+
+    # MCP get_menu includes hint + closest_safe_options when filter returns 0 but safe items exist
+    tok = h["Authorization"].split(" ", 1)[1]
+    from app.auth.security import resolve_user_from_token
+
+    with SessionLocal() as db:
+        u = resolve_user_from_token(tok, db)
+        uid = u.id
+    res = mcp_srv.execute_mcp_tool(
+        "get_menu",
+        {"restaurant_id": "R001", "query": "nonexistent-dish-xyz", "max_price": 1.0},
+        user_id=uid,
+    )
+    assert res["ok"] is True
+    assert res["dish_count"] == 0
+    assert res["eligible_count"] > 0
+    assert "hint" in res
+    assert len(res.get("closest_safe_options", [])) >= 1

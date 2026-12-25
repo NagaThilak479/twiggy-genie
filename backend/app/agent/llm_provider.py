@@ -91,7 +91,7 @@ def _compact_tool_result_for_llm(tool_name: str, result: Dict[str, Any]) -> Dict
     if tool_name == "get_menu":
         rest = result.get("restaurant") or {}
         dishes = [d for d in (result.get("dishes") or []) if d.get("eligible_for_user", True)]
-        return {
+        out: Dict[str, Any] = {
             "ok": True,
             "restaurant": {"id": rest.get("id"), "name": rest.get("name"), "rating": rest.get("rating"), "is_open": rest.get("is_open")},
             "eligible_count": result.get("eligible_count", len(dishes)),
@@ -109,6 +109,11 @@ def _compact_tool_result_for_llm(tool_name: str, result: Dict[str, Any]) -> Dict
                 for d in dishes[:12]
             ],
         }
+        if result.get("hint"):
+            out["hint"] = result["hint"]
+        if result.get("closest_safe_options"):
+            out["closest_safe_options"] = result["closest_safe_options"]
+        return out
     if tool_name == "track_order":
         return {
             "ok": True,
@@ -830,16 +835,33 @@ def _run_gemini_loop(
                         )
                     contents.append({"role": "user", "parts": resp_parts})
 
-                # All max_rounds ended with tool calls — make one tool-free synthesis call
-                # while within turn deadline so Gemini writes a grounded summary of fetched results.
+                # All max_rounds ended with tool calls — always run one tool-free synthesis call
+                # so Gemini writes a grounded summary (or honestly reports no match + closest safe options)
+                # instead of exposing a hardcoded fallback line.
                 final_content = "I checked the menus and prepared your options. Let me know how you'd like to proceed."
-                if calls_made and time.monotonic() < deadline:
+                if calls_made:
                     try:
+                        synth_contents = list(contents) + [
+                            {
+                                "role": "user",
+                                "parts": [
+                                    {
+                                        "text": (
+                                            "Using ONLY the tool results above, write a concise, friendly answer now. "
+                                            "List matching safe restaurants/dishes with prices and ETAs, or honestly state "
+                                            "if no dishes matched under the requested price/cuisine filter and suggest the "
+                                            "closest safe options returned above. Do not invent items or call tools."
+                                        )
+                                    }
+                                ],
+                            }
+                        ]
                         synth_payload: Dict[str, Any] = {
                             "systemInstruction": {"parts": [{"text": system_prompt}]},
-                            "contents": contents,
+                            "contents": synth_contents,
                             "generationConfig": _build_gemini_generation_config(model, include_thinking=include_thinking),
                         }
+                        synth_deadline = max(deadline, time.monotonic() + 8.0)
                         synth_resp = _gemini_post_with_retry(
                             client=client,
                             url=url,
@@ -847,7 +869,7 @@ def _run_gemini_loop(
                             payload=synth_payload,
                             max_retries=0,
                             model_name=model,
-                            deadline_monotonic=deadline,
+                            deadline_monotonic=synth_deadline,
                             retry_counter=retry_counter,
                         )
                         rounds_completed += 1

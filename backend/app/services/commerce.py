@@ -213,6 +213,29 @@ def search_restaurants(
 
     restaurants = db.scalars(stmt).unique().all()
 
+    # Fallback: if exact cuisine match returned 0 (e.g. Bengaluru has restaurants named
+    # "Biryani Express 31" tagged under another cuisine, or non-enum cuisine text),
+    # broaden to case-insensitive restaurant-name / dish-name match while preserving all safety filters.
+    if cuisine and not restaurants:
+        c_term = cuisine.strip().lower()
+        base_stmt = select(Restaurant).options(joinedload(Restaurant.dishes))
+        if effective_city and effective_city.lower() != "all":
+            base_stmt = base_stmt.where(Restaurant.city.ilike(effective_city))
+        if min_rating is not None:
+            base_stmt = base_stmt.where(Restaurant.rating >= min_rating)
+        if max_price_band is not None:
+            base_stmt = base_stmt.where(Restaurant.price_band <= max_price_band)
+        if open_only:
+            base_stmt = base_stmt.where(Restaurant.is_open.is_(True))
+        all_in_city = db.scalars(base_stmt).unique().all()
+        restaurants = [
+            r
+            for r in all_in_city
+            if c_term in r.name.lower()
+            or c_term in r.cuisine.lower()
+            or any(c_term in d.name.lower() for d in r.dishes)
+        ]
+
     q_lower = query.strip().lower() if query else None
     effective_diet = user.diet if respect_user_profile else "nonveg"
     if jain_only:

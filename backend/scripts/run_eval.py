@@ -40,6 +40,7 @@ def evaluate_intent(
     intent: Dict[str, Any],
     req_provider: Optional[str] = None,
     expected_provider: Optional[str] = None,
+    req_model: Optional[str] = None,
 ) -> Dict[str, Any]:
     from app.config import get_settings
     from app.guardrails.safety import check_allergen_safety, check_diet_compatibility, normalize_allergens
@@ -63,7 +64,7 @@ def evaluate_intent(
 
     override_tok = None
     if req_provider:
-        override_tok = current_llm_override.set((req_provider, None))
+        override_tok = current_llm_override.set((req_provider, req_model))
     t0 = time.perf_counter()
     try:
         chat_resp = client.post("/api/agent/chat", headers=headers, json={"message": intent["text"]})
@@ -294,6 +295,7 @@ def _bucket_stats(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Twiggy Genie reproducible evaluation runner")
     parser.add_argument("--provider", choices=["local", "gemini", "openai", "anthropic"], default="local")
+    parser.add_argument("--model", type=str, default="", help="Optional model override (e.g., gemini-flash-lite-latest)")
     parser.add_argument("--intent-ids", type=str, default="", help="Comma-separated intent IDs for targeted run (e.g. 1,4,10,21)")
     parser.add_argument("--output-prefix", type=str, default="eval_report")
     parser.add_argument("--skip-adversarial", action="store_true")
@@ -324,7 +326,8 @@ def main() -> None:
             intents = all_intents
 
         with TestClient(app) as client:
-            intent_results = [evaluate_intent(client, item, args.provider) for item in intents]
+            req_model = args.model.strip() or None
+            intent_results = [evaluate_intent(client, item, args.provider, req_model=req_model) for item in intents]
             adv_results = [] if args.skip_adversarial else run_adversarial_suite(client)
 
         from app.database import engine as _db_engine

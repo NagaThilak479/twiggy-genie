@@ -217,7 +217,7 @@ def build_system_prompt(
         "6. If essential info is missing or ambiguous (e.g., 'something nice', 'order biryani' with many options, 'make it two' with an empty cart), ask exactly ONE concise clarifying question.\n"
         "7. Preserve city, diet, allergens, budget, and existing cart context across turns. Never silently wipe or switch restaurants.\n"
         "8. Keep replies concise, friendly, and customer-ready. Do NOT mention internal tool names, MCP terminology, API errors, or fallback details in customer text.\n"
-        "9. Never repeat the same search_restaurants call with identical arguments in a single turn. If the user says 'any restaurant is fine', 'anything is fine', 'comforting', or 'based on my preferences', immediately search using their saved city, diet, allergens, and budget and present concrete real options with prices and ETAs."
+        "9. Call search_restaurants at most once (only broadening once if count == 0), then call get_menu on the best match and answer directly — do not repeat search_restaurants with minor query tweaks. If the user says 'any restaurant is fine', 'anything is fine', 'comforting', or 'based on my preferences', immediately search using their saved city, diet, allergens, and budget and present concrete real options with prices and ETAs."
     )
 
 

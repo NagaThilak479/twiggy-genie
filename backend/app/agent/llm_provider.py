@@ -830,8 +830,47 @@ def _run_gemini_loop(
                         )
                     contents.append({"role": "user", "parts": resp_parts})
 
+                # All max_rounds ended with tool calls — make one tool-free synthesis call
+                # while within turn deadline so Gemini writes a grounded summary of fetched results.
+                final_content = "I checked the menus and prepared your options. Let me know how you'd like to proceed."
+                if calls_made and time.monotonic() < deadline:
+                    try:
+                        synth_payload: Dict[str, Any] = {
+                            "systemInstruction": {"parts": [{"text": system_prompt}]},
+                            "contents": contents,
+                            "generationConfig": _build_gemini_generation_config(model, include_thinking=include_thinking),
+                        }
+                        synth_resp = _gemini_post_with_retry(
+                            client=client,
+                            url=url,
+                            headers=headers,
+                            payload=synth_payload,
+                            max_retries=0,
+                            model_name=model,
+                            deadline_monotonic=deadline,
+                            retry_counter=retry_counter,
+                        )
+                        rounds_completed += 1
+                        synth_data = synth_resp.json()
+                        synth_meta = synth_data.get("usageMetadata", {})
+                        total_in += synth_meta.get("promptTokenCount", 0)
+                        total_out += synth_meta.get("candidatesTokenCount", 0)
+                        synth_cands = synth_data.get("candidates") or []
+                        if synth_cands:
+                            synth_parts = synth_cands[0].get("content", {}).get("parts", [])
+                            synth_texts = [p.get("text", "") for p in synth_parts if isinstance(p, dict) and p.get("text")]
+                            joined = "\n".join(synth_texts).strip()
+                            if joined:
+                                final_content = joined
+                    except LLMProviderError as synth_exc:
+                        logger.warning(
+                            "gemini_final_synthesis_skipped model=%s reason=%s",
+                            model,
+                            synth_exc.reason,
+                        )
+
                 return LLMResult(
-                    content="I checked the menus and prepared your options. Let me know how you'd like to proceed.",
+                    content=final_content,
                     provider="gemini",
                     model=model,
                     estimated_cost_usd=_estimate_cost("gemini", total_in, total_out),

@@ -344,3 +344,83 @@ def test_gemini_safe_4xx_error_extraction_scrubs_api_key(monkeypatch):
     assert secret_key not in http_events[0]["error_message"]
     assert aq_key not in http_events[0]["error_message"]
     assert len(http_events[0]["error_message"]) <= 240
+
+
+def test_gemini_max_rounds_runs_tool_free_final_synthesis(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "gemini")
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-synth-key")
+    monkeypatch.setenv("LLM_MODEL", "gemini-flash-lite-latest")
+    monkeypatch.setenv("LLM_FALLBACK_MODELS", "")
+    get_settings.cache_clear()
+
+    seen_payloads = []
+
+    def fake_post(self, url, **kwargs):
+        payload = kwargs.get("json") or {}
+        seen_payloads.append(payload)
+        if "tools" in payload:
+            # Always emit a tool call until max_rounds is exhausted
+            idx = len(seen_payloads)
+            return _mock_response(
+                200,
+                json_body={
+                    "usageMetadata": {"promptTokenCount": 100, "candidatesTokenCount": 20},
+                    "candidates": [
+                        {
+                            "content": {
+                                "parts": [
+                                    {
+                                        "functionCall": {
+                                            "name": "search_restaurants" if idx == 1 else "get_menu",
+                                            "args": {"city": "Bengaluru"} if idx == 1 else {"restaurant_id": "R001"},
+                                        }
+                                    }
+                                ]
+                            }
+                        }
+                    ],
+                },
+            )
+        # Final tool-free synthesis call
+        return _mock_response(
+            200,
+            json_body={
+                "usageMetadata": {"promptTokenCount": 180, "candidatesTokenCount": 40},
+                "candidates": [
+                    {
+                        "content": {
+                            "parts": [
+                                {"text": "Here are 2 great veg options under ₹300 from Spice Garden: Paneer Biryani (₹220) and Veg Pulao (₹180)."}
+                            ]
+                        }
+                    }
+                ],
+            },
+        )
+
+    def fake_exec(name, args):
+        if name == "search_restaurants":
+            return {"ok": True, "count": 1, "restaurants": [{"id": "R001", "name": "Spice Garden"}]}
+        return {"ok": True, "restaurant": {"id": "R001", "name": "Spice Garden"}, "eligible_count": 2, "dishes": []}
+
+    monkeypatch.setattr(httpx.Client, "post", fake_post)
+    try:
+        res = llm_provider._run_gemini_loop(
+            "You are Genie.",
+            [{"role": "user", "content": "Find veg biryani"}],
+            [],
+            fake_exec,
+            max_rounds=2,
+        )
+        assert len(seen_payloads) == 3  # 2 tool rounds + 1 tool-free synthesis round
+        assert "tools" in seen_payloads[0]
+        assert "tools" in seen_payloads[1]
+        assert "tools" not in seen_payloads[2]
+        assert "generationConfig" in seen_payloads[2]
+        assert "Spice Garden" in res.content
+        assert "I checked the menus" not in res.content
+        assert res.rounds_completed == 3
+        assert res.input_tokens == 380
+        assert res.output_tokens == 80
+    finally:
+        get_settings.cache_clear()

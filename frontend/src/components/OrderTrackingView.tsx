@@ -762,9 +762,14 @@ export const OrderTrackingView: React.FC<Props> = ({ orderId, onBack }) => {
           {/* Compact Demo Controls (only while active) */}
           {!isCancelled && !isDelivered && (
             <div className="px-4 py-3 bg-[#FFFBF5] border-t border-[#ECE4D8] flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[11px] font-medium text-[#646978]">
-                {snapshot.partner_name ? `${snapshot.partner_name}` : 'Courier simulation controls'}
-              </span>
+              <div className="min-w-[200px]">
+                <span className="block text-[11px] font-semibold text-[#14151A]">
+                  {snapshot.partner_name ? `${snapshot.partner_name}` : 'Demo delivery'}
+                </span>
+                <span className="block text-[11px] text-[#646978]">
+                  Tap Start demo to watch the courier move along the route, or Step to move one stop at a time.
+                </span>
+              </div>
               <div className="flex items-center gap-2">
                 {snapshot.demo_running ? (
                   <button

@@ -21,6 +21,7 @@ class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=2000)
     session_id: Optional[str] = None
     confirm_high_value: bool = False
+    client_request_id: Optional[str] = Field(default=None, max_length=80)
 
 
 class ChatMessageOut(BaseModel):

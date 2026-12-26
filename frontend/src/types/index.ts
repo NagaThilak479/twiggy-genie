@@ -199,6 +199,10 @@ export interface ChatMessageUI {
   streaming?: boolean;
   active_status?: string;
   latency_ms?: number;
+  error?: boolean;
+  retry_prompt?: string;
+  retry_request_id?: string;
+  mutation_seen?: boolean;
 }
 
 export interface LatLngPoint {

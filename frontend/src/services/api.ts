@@ -16,16 +16,38 @@ import type {
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
 
 const TOKEN_KEY = 'twiggy_genie_token';
+const DEFAULT_REQUEST_TIMEOUT_MS = 20_000;
+const CHAT_OVERALL_TIMEOUT_MS = 50_000;
+const CHAT_READ_STALL_TIMEOUT_MS = 25_000;
+
+export function makeClientRequestId(): string {
+  try {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return crypto.randomUUID();
+    }
+  } catch {
+    // Fallback for older Safari contexts
+  }
+  return `req_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+}
 
 export function getStoredToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY);
+  try {
+    return window.localStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
 }
 
 export function setStoredToken(token: string | null): void {
-  if (token) {
-    localStorage.setItem(TOKEN_KEY, token);
-  } else {
-    localStorage.removeItem(TOKEN_KEY);
+  try {
+    if (token) {
+      window.localStorage.setItem(TOKEN_KEY, token);
+    } else {
+      window.localStorage.removeItem(TOKEN_KEY);
+    }
+  } catch {
+    // Ignore storage restrictions (e.g., iOS private mode / strict WebView)
   }
 }
 
@@ -43,7 +65,11 @@ class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+async function request<T>(
+  path: string,
+  options: RequestInit = {},
+  timeoutMs: number = DEFAULT_REQUEST_TIMEOUT_MS
+): Promise<T> {
   const token = getStoredToken();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -53,7 +79,23 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     headers['Authorization'] = `Bearer ${token}`;
   }
 
-  const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      headers,
+      signal: options.signal || controller.signal,
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new ApiError('Request timed out. Please check your connection and try again.', 408, 'timeout');
+    }
+    throw new ApiError('Network error. Please check your connection and try again.', 0, 'network_error');
+  } finally {
+    window.clearTimeout(timer);
+  }
   if (!res.ok) {
     let msg = `Request failed (${res.status})`;
     let code: string | undefined;
@@ -404,64 +446,144 @@ export interface StreamCallbacks {
   onError?: (message: string) => void;
 }
 
+function readChunkWithTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = window.setTimeout(() => {
+      reject(new Error('stream_stall_timeout'));
+    }, timeoutMs);
+    promise.then(
+      (val) => {
+        window.clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        window.clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
 export async function streamGenieChat(
   message: string,
   sessionId: string | null,
   confirmHighValue: boolean,
-  callbacks: StreamCallbacks
+  callbacks: StreamCallbacks,
+  clientRequestId?: string
 ): Promise<void> {
   const token = getStoredToken();
-  const res = await fetch(`${API_BASE}/api/agent/chat/stream`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: JSON.stringify({
-      message,
-      session_id: sessionId,
-      confirm_high_value: confirmHighValue,
-    }),
+  const reqBody = JSON.stringify({
+    message,
+    session_id: sessionId,
+    confirm_high_value: confirmHighValue,
+    ...(clientRequestId ? { client_request_id: clientRequestId } : {}),
   });
 
-  if (!res.ok || !res.body) {
-    callbacks.onError?.(`Chat request failed (${res.status})`);
-    return;
-  }
+  const controller = new AbortController();
+  const overallTimer = window.setTimeout(() => controller.abort(), CHAT_OVERALL_TIMEOUT_MS);
+  let sawDone = false;
+  let sawError = false;
 
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
+  const emitErrorOnce = (msg: string) => {
+    if (sawDone || sawError) return;
+    sawError = true;
+    callbacks.onError?.(msg);
+  };
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
+  try {
+    const res = await fetch(`${API_BASE}/api/agent/chat/stream`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: reqBody,
+      signal: controller.signal,
+    });
 
-    const blocks = buffer.split('\n\n');
-    buffer = blocks.pop() || '';
-
-    for (const block of blocks) {
-      const lines = block.split('\n');
-      let event = 'message';
-      let dataStr = '';
-      for (const line of lines) {
-        if (line.startsWith('event:')) event = line.slice(6).trim();
-        if (line.startsWith('data:')) dataStr += line.slice(5).trim();
-      }
-      if (!dataStr) continue;
+    if (!res.ok) {
+      let detail = `Chat request failed (${res.status})`;
       try {
-        const data = JSON.parse(dataStr);
-        if (event === 'tool_call') callbacks.onToolCall?.(data.tool, data.arguments || {});
-        else if (event === 'tool_result') callbacks.onToolResult?.(data as ToolTraceItem);
-        else if (event === 'token') callbacks.onToken?.(data.text || '');
-        else if (event === 'cart_updated') callbacks.onCartUpdated?.(data as Cart);
-        else if (event === 'order_preview') callbacks.onOrderPreview?.(data as OrderPreview);
-        else if (event === 'done') callbacks.onDone?.(data);
-        else if (event === 'error') callbacks.onError?.(data.message || 'Unknown error');
+        const errJson = await res.json();
+        if (typeof errJson?.detail === 'string') detail = errJson.detail;
       } catch {
-        // ignore malformed SSE chunk
+        // ignore non-json error body
       }
+      emitErrorOnce(detail);
+      return;
+    }
+
+    // Fallback for older iOS Safari or proxies where streaming body reader is unavailable
+    if (!res.body || typeof res.body.getReader !== 'function') {
+      const jsonRes = await request<Parameters<NonNullable<StreamCallbacks['onDone']>>[0]>(
+        '/api/agent/chat',
+        { method: 'POST', body: reqBody, signal: controller.signal },
+        CHAT_OVERALL_TIMEOUT_MS
+      );
+      sawDone = true;
+      callbacks.onDone?.(jsonRes);
+      return;
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    while (true) {
+      const { done, value } = await readChunkWithTimeout(reader.read(), CHAT_READ_STALL_TIMEOUT_MS);
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+
+      const blocks = buffer.split('\n\n');
+      buffer = blocks.pop() || '';
+
+      for (const block of blocks) {
+        const lines = block.split('\n');
+        let event = 'message';
+        let dataStr = '';
+        for (const line of lines) {
+          if (line.startsWith('event:')) event = line.slice(6).trim();
+          if (line.startsWith('data:')) dataStr += line.slice(5).trim();
+        }
+        if (!dataStr) continue;
+        try {
+          const data = JSON.parse(dataStr);
+          if (event === 'tool_call') callbacks.onToolCall?.(data.tool, data.arguments || {});
+          else if (event === 'tool_result') callbacks.onToolResult?.(data as ToolTraceItem);
+          else if (event === 'token') callbacks.onToken?.(data.text || '');
+          else if (event === 'cart_updated') callbacks.onCartUpdated?.(data as Cart);
+          else if (event === 'order_preview') callbacks.onOrderPreview?.(data as OrderPreview);
+          else if (event === 'done') {
+            sawDone = true;
+            callbacks.onDone?.(data);
+          } else if (event === 'error') {
+            emitErrorOnce(data.message || 'Something went wrong. Please try again.');
+          }
+        } catch {
+          // ignore malformed SSE chunk
+        }
+      }
+    }
+
+    if (!sawDone && !sawError) {
+      emitErrorOnce('The response ended before finishing. Please try again.');
+    }
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      emitErrorOnce('This is taking too long. Please try again.');
+    } else if (err instanceof Error && err.message === 'stream_stall_timeout') {
+      emitErrorOnce('Connection stalled while waiting for recommendations. Please try again.');
+    } else if (err instanceof ApiError) {
+      emitErrorOnce(err.message);
+    } else {
+      emitErrorOnce('Network error while waiting for Genie. Please try again.');
+    }
+  } finally {
+    window.clearTimeout(overallTimer);
+    try {
+      controller.abort();
+    } catch {
+      // ignore
     }
   }
 }

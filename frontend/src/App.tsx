@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
   ChevronRight,
@@ -34,6 +34,7 @@ import {
   api,
   fetchAgentSuggestions,
   getStoredToken,
+  makeClientRequestId,
   setStoredToken,
   streamGenieChat,
   subscribeTrackingSSE,
@@ -45,7 +46,6 @@ import { CartPanel } from './components/CartPanel';
 import { ToolTracePanel, formatActiveToolStatus } from './components/ToolTracePanel';
 import { OrderPreviewCard } from './components/OrderPreviewCard';
 import { OrderSuccessModal } from './components/OrderSuccessModal';
-import { OrderTrackingView } from './components/OrderTrackingView';
 import { ExploreView } from './components/ExploreView';
 import { OrdersView } from './components/OrdersView';
 import { McpInspectorView } from './components/McpInspectorView';
@@ -53,6 +53,10 @@ import { LiveTestingView } from './components/LiveTestingView';
 import { LandingPage } from './components/LandingPage';
 import { DietBadge, SpiceMeter } from './components/Badges';
 import { SimpleMarkdown } from './components/SimpleMarkdown';
+
+const OrderTrackingView = lazy(() =>
+  import('./components/OrderTrackingView').then((m) => ({ default: m.OrderTrackingView }))
+);
 
 type Tab = 'genie' | 'explore' | 'orders' | 'track' | 'mcp' | 'live';
 type Route = 'landing' | 'auth' | 'app';
@@ -524,97 +528,139 @@ export default function App() {
     ]);
   };
 
-  const sendMessage = async (textOverride?: string) => {
+  const sendMessage = async (
+    textOverride?: string,
+    opts?: { retryRequestId?: string; retryMessageId?: string }
+  ) => {
     const msg = (textOverride ?? input).trim();
     if (!msg || sending) return;
-    setInput('');
+    if (!opts?.retryMessageId) setInput('');
     setSending(true);
     setTab('genie');
 
     const userMsgId = `u-${Date.now()}`;
-    const assistantMsgId = `a-${Date.now() + 1}`;
+    const assistantMsgId = opts?.retryMessageId || `a-${Date.now() + 1}`;
+    const clientRequestId = opts?.retryRequestId || makeClientRequestId();
 
-    setMessages((prev) => [
-      ...prev,
-      { id: userMsgId, role: 'user', content: msg },
-      { id: assistantMsgId, role: 'assistant', content: '', tool_trace: [], streaming: true },
-    ]);
+    if (opts?.retryMessageId) {
+      setMessages((prev) =>
+        prev.map((m) =>
+          m.id === assistantMsgId
+            ? { ...m, content: '', tool_trace: [], streaming: true, error: false, active_status: 'Retrying...' }
+            : m
+        )
+      );
+    } else {
+      setMessages((prev) => [
+        ...prev,
+        { id: userMsgId, role: 'user', content: msg },
+        { id: assistantMsgId, role: 'assistant', content: '', tool_trace: [], streaming: true },
+      ]);
+    }
 
     const traces: ToolTraceItem[] = [];
     let streamedText = '';
+    let sawMutation = false;
 
-    await streamGenieChat(msg, sessionId, false, {
-      onToolCall: (toolName) => {
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.id === assistantMsgId ? { ...m, active_status: formatActiveToolStatus(toolName) } : m
-          )
-        );
+    await streamGenieChat(
+      msg,
+      sessionId,
+      false,
+      {
+        onToolCall: (toolName) => {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === assistantMsgId ? { ...m, active_status: formatActiveToolStatus(toolName) } : m
+            )
+          );
+        },
+        onToolResult: (item) => {
+          traces.push(item);
+          if (item.ok && ['add_to_cart', 'place_order', 'cancel_order'].includes(item.tool)) {
+            sawMutation = true;
+          }
+          setMessages((prev) =>
+            prev.map((m) => (m.id === assistantMsgId ? { ...m, tool_trace: [...traces] } : m))
+          );
+        },
+        onToken: (chunk) => {
+          streamedText += chunk;
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === assistantMsgId ? { ...m, content: streamedText, active_status: undefined } : m
+            )
+          );
+        },
+        onCartUpdated: (c) => {
+          setCart(c);
+        },
+        onOrderPreview: (p) => {
+          setPreview(p);
+        },
+        onDone: (payload) => {
+          setSessionId(payload.session_id);
+          if (payload.cart) setCart(payload.cart);
+          if (payload.order_preview) setPreview(payload.order_preview);
+          if (payload.active_order && 'id' in payload.active_order && payload.active_order.id) {
+            setPreview(null);
+            setActiveOrderBanner(payload.active_order.id);
+          }
+          if (voiceReplies && payload.reply) {
+            speakReply(payload.reply, assistantMsgId);
+          }
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === assistantMsgId
+                ? {
+                    ...m,
+                    content: payload.reply,
+                    provider: payload.provider,
+                    tool_trace: payload.tool_trace,
+                    recommended_restaurants: payload.recommended_restaurants,
+                    recommended_dishes: payload.recommended_dishes || [],
+                    order_preview: payload.order_preview,
+                    active_order: payload.active_order,
+                    needs_clarification: payload.needs_clarification,
+                    requires_confirmation: payload.requires_confirmation,
+                    requires_high_value_confirmation: payload.requires_high_value_confirmation,
+                    streaming: false,
+                    error: false,
+                    active_status: undefined,
+                    latency_ms: payload.latency_ms,
+                    retry_prompt: undefined,
+                    retry_request_id: undefined,
+                    mutation_seen: false,
+                  }
+                : m
+            )
+          );
+        },
+        onError: (errMsg) => {
+          if (sawMutation) {
+            refreshCart().catch(() => {});
+          }
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === assistantMsgId
+                ? {
+                    ...m,
+                    content: sawMutation
+                      ? `${errMsg} Your cart may already have been updated — please check Live Cart before sending again.`
+                      : errMsg,
+                    streaming: false,
+                    error: true,
+                    active_status: undefined,
+                    retry_prompt: msg,
+                    retry_request_id: clientRequestId,
+                    mutation_seen: sawMutation,
+                  }
+                : m
+            )
+          );
+        },
       },
-      onToolResult: (item) => {
-        traces.push(item);
-        setMessages((prev) =>
-          prev.map((m) => (m.id === assistantMsgId ? { ...m, tool_trace: [...traces] } : m))
-        );
-      },
-      onToken: (chunk) => {
-        streamedText += chunk;
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.id === assistantMsgId ? { ...m, content: streamedText, active_status: undefined } : m
-          )
-        );
-      },
-      onCartUpdated: (c) => {
-        setCart(c);
-      },
-      onOrderPreview: (p) => {
-        setPreview(p);
-      },
-      onDone: (payload) => {
-        setSessionId(payload.session_id);
-        if (payload.cart) setCart(payload.cart);
-        if (payload.order_preview) setPreview(payload.order_preview);
-        if (payload.active_order && 'id' in payload.active_order && payload.active_order.id) {
-          setPreview(null);
-          setActiveOrderBanner(payload.active_order.id);
-        }
-        if (voiceReplies && payload.reply) {
-          speakReply(payload.reply, assistantMsgId);
-        }
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.id === assistantMsgId
-              ? {
-                  ...m,
-                  content: payload.reply,
-                  provider: payload.provider,
-                  tool_trace: payload.tool_trace,
-                  recommended_restaurants: payload.recommended_restaurants,
-                  recommended_dishes: payload.recommended_dishes || [],
-                  order_preview: payload.order_preview,
-                  active_order: payload.active_order,
-                  needs_clarification: payload.needs_clarification,
-                  requires_confirmation: payload.requires_confirmation,
-                  requires_high_value_confirmation: payload.requires_high_value_confirmation,
-                  streaming: false,
-                  active_status: undefined,
-                  latency_ms: payload.latency_ms,
-                }
-              : m
-          )
-        );
-      },
-      onError: (errMsg) => {
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.id === assistantMsgId
-              ? { ...m, content: `Something went wrong: ${errMsg}`, streaming: false, active_status: undefined }
-              : m
-          )
-        );
-      },
-    });
+      clientRequestId
+    );
 
     setSending(false);
   };
@@ -659,7 +705,7 @@ export default function App() {
   }
 
   return (
-    <div className="h-dvh flex flex-col bg-[#FFFBF5] text-[#14151A] overflow-hidden">
+    <div className="h-screen h-dvh flex flex-col bg-[#FFFBF5] text-[#14151A] overflow-hidden">
       {/* Top Navbar — matches Landing Page */}
       <header className="h-16 shrink-0 bg-[#FFFBF5]/92 backdrop-blur-md border-b border-[#ECE4D8] px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
         <div className="flex items-center gap-2 sm:gap-5 min-w-0">
@@ -956,6 +1002,30 @@ export default function App() {
                                   </span>
                                   <span>{m.active_status || 'Finding delicious safe picks...'}</span>
                                 </div>
+                              ) : m.error ? (
+                                <div className="space-y-2.5">
+                                  <div
+                                    role="alert"
+                                    className="rounded-2xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs font-medium text-rose-700"
+                                  >
+                                    {m.content}
+                                  </div>
+                                  {!m.mutation_seen && m.retry_prompt && (
+                                    <button
+                                      type="button"
+                                      disabled={sending}
+                                      onClick={() =>
+                                        sendMessage(m.retry_prompt, {
+                                          retryRequestId: m.retry_request_id,
+                                          retryMessageId: m.id,
+                                        })
+                                      }
+                                      className="inline-flex items-center gap-1.5 rounded-full bg-white hover:bg-[#FFF2EC] text-[#FF5A1F] border border-[#FF5A1F] px-3.5 py-1.5 text-xs font-bold transition cursor-pointer disabled:opacity-50"
+                                    >
+                                      Retry
+                                    </button>
+                                  )}
+                                </div>
                               ) : (
                                 <SimpleMarkdown text={m.content} />
                               )}
@@ -1163,10 +1233,19 @@ export default function App() {
 
         {tab === 'orders' && <OrdersView onTrackOrder={handleTrackOrder} />}
         {tab === 'track' && trackOrderId && (
-          <OrderTrackingView
-            orderId={trackOrderId}
-            onBack={() => navigateTo('app', 'orders')}
-          />
+          <Suspense
+            fallback={
+              <div className="h-full flex items-center justify-center bg-[#FFFBF5] text-sm text-[#646978]">
+                <Sparkles className="h-4 w-4 text-[#FF5A1F] animate-pulse mr-2" />
+                Loading tracking map...
+              </div>
+            }
+          >
+            <OrderTrackingView
+              orderId={trackOrderId}
+              onBack={() => navigateTo('app', 'orders')}
+            />
+          </Suspense>
         )}
         {(tab === 'mcp' || tab === 'live') &&
           (isDeveloperUser(user) ? (

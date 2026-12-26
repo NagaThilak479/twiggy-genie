@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Clock,
   FlaskConical,
+  LocateFixed,
   MapPin,
   Navigation,
   Pause,
@@ -72,8 +73,66 @@ export const OrderTrackingView: React.FC<Props> = ({ orderId, onBack }) => {
   const remainingLineRef = useRef<L.Polyline | null>(null);
   const completedLineRef = useRef<L.Polyline | null>(null);
   const fittedRef = useRef(false);
+  const courierFittedRef = useRef(false);
+  const userInteractedRef = useRef(false);
+  const programmaticMoveRef = useRef(false);
+  const snapshotRef = useRef<OrderTrackingSnapshot | null>(null);
   const animFrameRef = useRef<number | null>(null);
   const courierPosRef = useRef<[number, number] | null>(null);
+
+  snapshotRef.current = snapshot;
+
+  const fitAllMarkers = (animate = false) => {
+    const map = mapRef.current;
+    const snap = snapshotRef.current;
+    if (!map || !snap) return;
+
+    const restLatLng: [number, number] = [snap.restaurant_location.lat, snap.restaurant_location.lng];
+    const custLatLng: [number, number] = [snap.customer_location.lat, snap.customer_location.lng];
+    const bounds = L.latLngBounds([restLatLng, custLatLng]);
+
+    if (snap.courier_location) {
+      bounds.extend([snap.courier_location.lat, snap.courier_location.lng]);
+    } else if (courierPosRef.current) {
+      bounds.extend(courierPosRef.current);
+    }
+
+    snap.route.forEach((pt) => bounds.extend([pt.lat, pt.lng]));
+
+    map.invalidateSize();
+    programmaticMoveRef.current = true;
+    if (animate) {
+      let timer: number | null = null;
+      const clearProgrammatic = () => {
+        if (timer !== null) {
+          window.clearTimeout(timer);
+          timer = null;
+        }
+        programmaticMoveRef.current = false;
+      };
+      map.once('moveend', clearProgrammatic);
+      timer = window.setTimeout(() => {
+        map.off('moveend', clearProgrammatic);
+        clearProgrammatic();
+      }, 600);
+      map.fitBounds(bounds, { padding: [44, 44], maxZoom: 15, animate: true });
+    } else {
+      try {
+        map.fitBounds(bounds, { padding: [44, 44], maxZoom: 15, animate: false });
+      } finally {
+        programmaticMoveRef.current = false;
+      }
+    }
+    fittedRef.current = true;
+    if (snap.courier_location || courierPosRef.current) {
+      courierFittedRef.current = true;
+    }
+  };
+
+  const handleRecenter = () => {
+    userInteractedRef.current = false;
+    fitAllMarkers(true);
+  };
 
   const loadSnapshot = async () => {
     try {
@@ -91,6 +150,8 @@ export const OrderTrackingView: React.FC<Props> = ({ orderId, onBack }) => {
 
   useEffect(() => {
     fittedRef.current = false;
+    courierFittedRef.current = false;
+    userInteractedRef.current = false;
     setLoading(true);
     let unsubscribe: (() => void) | null = null;
     let active = true;
@@ -142,21 +203,43 @@ export const OrderTrackingView: React.FC<Props> = ({ orderId, onBack }) => {
 
   // Initialize Leaflet map once container & snapshot exist
   useEffect(() => {
-    if (!mapContainerRef.current || mapRef.current) return;
-    const map = L.map(mapContainerRef.current, {
+    const container = mapContainerRef.current;
+    if (!container || mapRef.current) return;
+    const map = L.map(container, {
       zoomControl: true,
       scrollWheelZoom: false,
     }).setView([12.9716, 77.5946], 13);
 
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution:
-        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
-      subdomains: 'abcd',
+        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
       maxZoom: 19,
     }).addTo(map);
 
+    const markUserInteracted = () => {
+      if (!programmaticMoveRef.current) {
+        userInteractedRef.current = true;
+      }
+    };
+    map.on('dragstart', markUserInteracted);
+    map.on('zoomstart', markUserInteracted);
+
+    const resizeObserver = new ResizeObserver((entries) => {
+      const rect = entries[0]?.contentRect;
+      if (!rect || rect.width === 0 || rect.height === 0) return;
+      if (!userInteractedRef.current && snapshotRef.current) {
+        fitAllMarkers(false);
+      } else {
+        map.invalidateSize();
+      }
+    });
+    resizeObserver.observe(container);
+
     mapRef.current = map;
     return () => {
+      resizeObserver.disconnect();
+      map.off('dragstart', markUserInteracted);
+      map.off('zoomstart', markUserInteracted);
       if (animFrameRef.current !== null) {
         cancelAnimationFrame(animFrameRef.current);
         animFrameRef.current = null;
@@ -170,6 +253,10 @@ export const OrderTrackingView: React.FC<Props> = ({ orderId, onBack }) => {
       routeHaloRef.current = null;
       remainingLineRef.current = null;
       completedLineRef.current = null;
+      fittedRef.current = false;
+      courierFittedRef.current = false;
+      userInteractedRef.current = false;
+      programmaticMoveRef.current = false;
     };
   }, [loading]);
 
@@ -286,11 +373,8 @@ export const OrderTrackingView: React.FC<Props> = ({ orderId, onBack }) => {
       }
     }
 
-    if (!fittedRef.current) {
-      const bounds = L.latLngBounds([restLatLng, custLatLng]);
-      fullRoute.forEach((pt) => bounds.extend(pt));
-      map.fitBounds(bounds, { padding: [44, 44], maxZoom: 15 });
-      fittedRef.current = true;
+    if (!fittedRef.current || (snapshot.courier_location && !courierFittedRef.current && !userInteractedRef.current)) {
+      fitAllMarkers(false);
     }
   }, [snapshot]);
 
@@ -565,6 +649,16 @@ export const OrderTrackingView: React.FC<Props> = ({ orderId, onBack }) => {
               {/* Leaflet Map Container */}
               <div className="relative h-[320px] sm:h-[400px] w-full bg-[#EFEAE2]">
                 <div ref={mapContainerRef} className="w-full h-full z-0" />
+                {/* Recenter Button */}
+                <button
+                  type="button"
+                  onClick={handleRecenter}
+                  aria-label="Recenter map to show restaurant, courier, and home"
+                  className="absolute top-3 right-3 z-[400] inline-flex items-center gap-1.5 rounded-full bg-white/95 hover:bg-white backdrop-blur-sm border border-[#E5DDD2] hover:border-[#FF5A1F] shadow-md px-3 py-1.5 text-[11px] font-semibold text-[#252833] transition cursor-pointer"
+                >
+                  <LocateFixed className="h-3.5 w-3.5 text-[#FF5A1F]" />
+                  Recenter
+                </button>
                 {/* Compact Legend */}
                 <div className="absolute bottom-3 left-3 z-[400] rounded-2xl bg-white/95 backdrop-blur-sm border border-[#E5DDD2] shadow-md px-3 py-2 flex flex-wrap items-center gap-3 text-[11px] font-semibold text-[#252833]">
                   <span className="inline-flex items-center gap-1.5">

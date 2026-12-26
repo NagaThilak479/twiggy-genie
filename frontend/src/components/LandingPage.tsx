@@ -14,78 +14,10 @@ import {
   Terminal,
 } from 'lucide-react';
 import { FloatingFoodHero, type FloatingImage } from '@/components/ui/hero-section-7';
-import { DishOrbitCarousel, type Dish as OrbitDish } from '@/components/ui/dish-orbit-carousel';
 import { BurgerStackIntro } from '@/components/BurgerStackIntro';
 import { getCategoryImage, getRestaurantCoverImage } from '@/lib/cuisineImages';
 import { api } from '@/services/api';
 import type { Restaurant, UserProfile } from '@/types';
-
-const SHOWCASE_ORBIT_DISHES: OrbitDish[] = [
-  {
-    title: 'Charred',
-    subtitle: 'Paneer Tikka',
-    image: 'https://images.unsplash.com/photo-1567188040759-fb8a883dc6d8?auto=format&fit=crop&w=700&h=700&q=85',
-    alt: 'Grilled Paneer Tikka with peppers and spices',
-    eyebrow: 'Signature Pick · Veg · Dairy',
-    label: 'Paneer\nTikka',
-    rating: 4.8,
-    chef: 'Urban Darbar 110',
-    kitchen: 'Mumbai · Healthy (Catalog Rating)',
-    description:
-      'Smoky cottage cheese inspired by our catalog pick Paneer Tikka Salad (₹270, spice 2/5). Illustrative showcase photo.',
-    likes: 0,
-    ingredients: ['Paneer (dairy)', 'Bell peppers', 'Curd marinade', 'Garam masala', 'Mint chutney'],
-    accent: '#FF8A5C',
-  },
-  {
-    title: 'Hyderabadi',
-    subtitle: 'Biryani',
-    image: 'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?auto=format&fit=crop&w=700&h=700&q=85',
-    alt: 'Aromatic Hyderabadi Biryani served in a bowl',
-    eyebrow: 'Signature Pick · Veg · Tree Nut',
-    label: 'Hyderabadi\nBiryani',
-    rating: 4.9,
-    chef: 'Masala Cafe 68',
-    kitchen: 'Mumbai · Biryani (Catalog Rating)',
-    description:
-      'Layered aromatic rice inspired by our catalog pick Veg Dum Biryani (₹231, spice 3/5). Illustrative showcase photo.',
-    likes: 0,
-    ingredients: ['Basmati rice', 'Saffron', 'Whole spices', 'Tree nuts', 'Fried onions'],
-    accent: '#F59E0B',
-  },
-  {
-    title: 'Crispy',
-    subtitle: 'Masala Dosa',
-    image: 'https://images.unsplash.com/photo-1668236543090-82eba5ee5976?auto=format&fit=crop&w=700&h=700&q=85',
-    alt: 'Golden crispy Masala Dosa with chutneys and sambar',
-    eyebrow: 'Signature Pick · Veg · Allergen-Free',
-    label: 'Masala\nDosa',
-    rating: 4.9,
-    chef: 'Masala Junction 18',
-    kitchen: 'Chennai · South Indian (Catalog Rating)',
-    description:
-      'Crisp fermented crepe inspired by our catalog pick Masala Dosa (Large) (₹341, mild spice 1/5). Illustrative showcase photo.',
-    likes: 0,
-    ingredients: ['Fermented rice', 'Urad dal', 'Potato masala', 'Coconut chutney', 'Sambar'],
-    accent: '#F97316',
-  },
-  {
-    title: 'Steamed',
-    subtitle: 'Veg Momos',
-    image: 'https://images.unsplash.com/photo-1625220194771-7ebdea0b70b9?auto=format&fit=crop&w=700&h=700&q=85',
-    alt: 'Steamed vegetable momos with red chilli chutney',
-    eyebrow: 'Showcase Preview · Veg',
-    label: 'Veg\nMomos',
-    rating: 0,
-    chef: 'Showcase Preview',
-    kitchen: 'Curated illustration (not yet in live catalog)',
-    description:
-      'Delicate steamed vegetable dumplings paired with tangy chilli chutney. Illustrative showcase item — sign in to explore all 3,000 live dishes.',
-    likes: 0,
-    ingredients: ['Cabbage', 'Carrot', 'Ginger & garlic', 'Refined flour', 'Chilli dip'],
-    accent: '#FB7185',
-  },
-];
 
 const HERO_IMAGES: FloatingImage[] = [
   {
@@ -496,31 +428,7 @@ export const LandingPage: React.FC<Props> = ({
           </div>
         </section>
 
-        {/* 3. Featured Dishes — 21st.dev Dish Orbit Carousel (GSAP ScrollTrigger) */}
-        <section id="featured-dishes" className="bg-[#FFFBF5]">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-14 sm:pt-16 pb-6 text-center">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFF2EC] border border-[#FFD5C2] px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-[#E04610]">
-              Featured Dishes · Showcase Preview
-            </span>
-            <h2 className="font-display text-2xl sm:text-4xl lg:text-[42px] font-extrabold tracking-tight text-[#14151A] mt-3">
-              A taste of what&apos;s waiting for you.
-            </h2>
-            <p className="text-sm sm:text-base text-[#5A5E6C] mt-2 max-w-xl mx-auto">
-              Explore delicious picks from restaurants across India. Scroll, use arrows, thumbnails, or arrow keys to orbit each plate.
-            </p>
-          </div>
-          <DishOrbitCarousel
-            dishes={SHOWCASE_ORBIT_DISHES}
-            height="min(84svh, 640px)"
-            loop={false}
-            className="twiggy-orbit-carousel"
-            onOrder={() => onStartOrdering()}
-            onSearch={() => onExploreRestaurants()}
-            onMenu={() => onExploreRestaurants()}
-          />
-        </section>
-
-        {/* 4. How It Works — Clean Dark Ink & Orange */}
+        {/* 3. How It Works — Clean Dark Ink & Orange */}
         <section id="how-it-works" className="bg-[#14151A] text-white border-y border-white/10 py-16 sm:py-20 relative overflow-hidden">
           <div
             aria-hidden="true"

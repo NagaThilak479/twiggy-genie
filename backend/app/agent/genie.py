@@ -24,6 +24,7 @@ from app.observability.events import (
     new_request_id,
 )
 from app.guardrails.safety import (
+    check_diet_compatibility,
     check_dish_exclusions,
     detect_prompt_injection,
     extract_chat_allergens,
@@ -289,6 +290,57 @@ def build_system_prompt(
         "10. Copy exact dish name, variant (Regular/Combo/Large), and ₹ price verbatim from get_menu.\n"
         "11. Off-topic questions: reply 'I only help with food orders.' Served cities ONLY: Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, Pune — honestly list these 6 for any other city."
     )
+
+
+def _format_inr(amount: float) -> str:
+    val = float(amount)
+    return f"₹{int(val)}" if abs(val - round(val)) < 1e-6 else f"₹{val:.2f}"
+
+
+def _ground_reply_prices(reply: str, menu_dishes: List[Dict[str, Any]]) -> str:
+    """Correct any misquoted ₹ prices on lines referencing a single fetched dish."""
+    if not reply or not menu_dishes:
+        return reply
+    # Group exact prices by lowercased name so duplicate names keep all valid prices
+    by_name: Dict[str, List[float]] = {}
+    for d in menu_dishes:
+        nm = str(d.get("name") or "").strip().lower()
+        if nm and d.get("price") is not None:
+            price = float(d["price"])
+            prices = by_name.setdefault(nm, [])
+            if all(abs(p - price) >= 0.5 for p in prices):
+                prices.append(price)
+    if not by_name:
+        return reply
+    ordered = sorted(by_name.items(), key=lambda kv: -len(kv[0]))
+    skip_words = ("total", "subtotal", "budget", "under", "below", "within", "fee", "gst", "tax", "delivery", "save")
+    out_lines: List[str] = []
+    for line in reply.splitlines():
+        low = line.lower()
+        if "₹" in line and not any(re.search(rf"\b{w}\b", low) for w in skip_words):
+            hits = [(nm_low, prices) for nm_low, prices in ordered if nm_low in low]
+            # Avoid overlapping substring double-counts (e.g., "Masala Dosa" inside "Masala Dosa (Large)")
+            if hits:
+                top_name = hits[0][0]
+                unique_hits = [hits[0]] + [h for h in hits[1:] if h[0] not in top_name]
+                if len(unique_hits) == 1:
+                    valid_prices = unique_hits[0][1]
+                    if len(valid_prices) == 1:
+                        actual_price = valid_prices[0]
+                        actual_str = _format_inr(actual_price)
+
+                        def _fix_price(m: re.Match[str]) -> str:
+                            try:
+                                quoted = float(m.group(1).replace(",", ""))
+                            except ValueError:
+                                return m.group(0)
+                            if abs(quoted - actual_price) >= 0.5:
+                                return actual_str
+                            return m.group(0)
+
+                        line = re.sub(r"₹\s*(\d[\d,]*(?:\.\d{1,2})?)", _fix_price, line)
+        out_lines.append(line)
+    return "\n".join(out_lines)
 
 
 def _get_or_create_session(db: Session, user: User, session_id: Optional[str], first_msg: str) -> ChatSession:
@@ -2170,8 +2222,24 @@ def run_genie_turn(
     sess_state = dict(session.context_state or {})
     existing_exclusions = [str(x).lower() for x in (sess_state.get("excluded_terms") or []) if x]
     merged_exclusions = list(dict.fromkeys([*existing_exclusions, *stated_exclusions]))
+    state_changed = False
     if merged_exclusions != existing_exclusions:
         sess_state["excluded_terms"] = merged_exclusions
+        state_changed = True
+
+    # Track explicit turn/session Jain request even when the user's saved profile is nonveg/egg/veg
+    msg_low = message.lower()
+    if re.search(r"\b(not\s+jain|non[- ]?veg|chicken|mutton|fish|prawn|egg|regular\s+menu)\b", msg_low):
+        if sess_state.pop("requested_jain", None) is not None:
+            state_changed = True
+    elif re.search(r"\bjain\b", msg_low):
+        if not sess_state.get("requested_jain"):
+            sess_state["requested_jain"] = True
+            state_changed = True
+
+    effective_jain = normalize_diet(user.diet) == "jain" or bool(sess_state.get("requested_jain"))
+
+    if state_changed:
         session.context_state = sess_state
         db.add(session)
         db.commit()
@@ -2220,12 +2288,40 @@ def run_genie_turn(
     tool_trace: List[ToolTraceItem] = []
     rec_restaurants: List[Dict[str, Any]] = []
     rec_dishes: List[Dict[str, Any]] = []
+    seen_menu_dishes: List[Dict[str, Any]] = []
     order_preview: Optional[Dict[str, Any]] = None
     active_order: Optional[Dict[str, Any]] = None
 
     def _run_tool(tool_name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         nonlocal rec_restaurants, rec_dishes, order_preview, active_order
         eff_args = dict(args or {})
+        if effective_jain:
+            if tool_name == "search_restaurants":
+                eff_args["jain_only"] = True
+                eff_args["veg_only"] = True
+            elif tool_name == "get_menu":
+                eff_args["jain_only"] = True
+                eff_args["only_eligible"] = True
+            elif tool_name == "add_to_cart" and eff_args.get("dish_id"):
+                try:
+                    dish_check = commerce.get_dish(db, user, str(eff_args["dish_id"]))
+                    j_ok, j_reason = check_diet_compatibility("jain", dish_check.veg_type, dish_check.jain_friendly)
+                    if not j_ok:
+                        blocked = {"ok": False, "code": "diet_violation", "error": f"Blocked by Jain filter: '{dish_check.name}' is not Jain-friendly. {j_reason}"}
+                        tool_trace.append(
+                            ToolTraceItem(
+                                tool=tool_name,
+                                arguments=eff_args,
+                                result_summary=f"Blocked (diet_violation): {dish_check.name} is not Jain-friendly",
+                                ok=False,
+                                latency_ms=0.1,
+                            )
+                        )
+                        if on_event:
+                            on_event("tool_result", tool_trace[-1].model_dump())
+                        return blocked
+                except commerce.CommerceError:
+                    pass
         if merged_exclusions:
             if tool_name in {"search_restaurants", "get_menu"}:
                 prior_ex = [x.strip() for x in str(eff_args.get("exclude") or "").split(",") if x.strip()]
@@ -2267,7 +2363,15 @@ def run_genie_turn(
         if tool_name == "search_restaurants" and res.get("ok"):
             rec_restaurants = res.get("restaurants", [])[:5]
         elif tool_name == "get_menu" and res.get("ok"):
-            rec_dishes = [d for d in res.get("dishes", []) if d.get("eligible_for_user")][:5]
+            menu_list = res.get("dishes", [])
+            if effective_jain:
+                menu_list = [
+                    d
+                    for d in menu_list
+                    if check_diet_compatibility("jain", d.get("veg_type"), d.get("jain_friendly"))[0]
+                ]
+            seen_menu_dishes.extend(menu_list)
+            rec_dishes = [d for d in menu_list if d.get("eligible_for_user")][:5]
         elif tool_name == "preview_order" and res.get("ok"):
             order_preview = res
         elif tool_name in {"place_order", "track_order"} and res.get("ok"):
@@ -2328,7 +2432,7 @@ def run_genie_turn(
     cost_is_partial = bool(fallback_used and (partial_in_tokens > 0 or partial_out_tokens > 0))
 
     if llm_res is not None:
-        reply = llm_res.content
+        reply = _ground_reply_prices(llm_res.content, seen_menu_dishes)
         provider = f"{llm_res.provider}:{llm_res.model}" if llm_res.model else llm_res.provider
         fallback_used = llm_res.fallback_used
         fallback_reason = llm_res.fallback_reason

@@ -230,6 +230,7 @@ def get_menu(
     min_spice: Optional[int] = None,
     max_spice: Optional[int] = None,
     exclude: Optional[str] = None,
+    jain_only: Optional[bool] = None,
 ) -> Dict[str, Any]:
     def _run(db, user):
         ex_list = normalize_exclusions(exclude.split(",")) if exclude else None
@@ -243,12 +244,19 @@ def get_menu(
             min_spice=min_spice,
             max_spice=max_spice,
             exclude_terms=ex_list,
+            jain_only=jain_only,
         )
         data = res.model_dump(mode="json")
         data["restaurant"] = _sanitize_restaurant_dict(data["restaurant"])
         # When filters (query/max_price/spice) return 0 dishes but safe items exist, provide closest safe options
         if data.get("dish_count", 0) == 0 and data.get("eligible_count", 0) > 0:
-            full_menu = commerce.get_menu(db=db, user=user, restaurant_id=restaurant_id, only_eligible=True)
+            full_menu = commerce.get_menu(
+                db=db,
+                user=user,
+                restaurant_id=restaurant_id,
+                only_eligible=True,
+                jain_only=jain_only,
+            )
             cheapest = sorted(full_menu.dishes, key=lambda d: d.price)[:3]
             if cheapest:
                 min_p = cheapest[0].price
@@ -272,7 +280,7 @@ def get_menu(
     return _with_authenticated_user(
         _run,
         tool_name="get_menu",
-        tool_args={"restaurant_id": restaurant_id, "only_eligible": only_eligible, "query": query, "max_price": max_price, "min_spice": min_spice, "max_spice": max_spice},
+        tool_args={"restaurant_id": restaurant_id, "only_eligible": only_eligible, "query": query, "max_price": max_price, "min_spice": min_spice, "max_spice": max_spice, "jain_only": jain_only},
     )
 
 
@@ -484,6 +492,7 @@ def get_mcp_tool_definitions() -> List[Dict[str, Any]]:
                         "max_price": {"type": "number"},
                         "min_spice": {"type": "integer", "minimum": 0, "maximum": 5},
                         "max_spice": {"type": "integer", "minimum": 0, "maximum": 5},
+                        "jain_only": {"type": "boolean", "description": "When true, return only verified Jain-friendly vegetarian dishes."},
                     },
                     "required": ["restaurant_id"],
                 },

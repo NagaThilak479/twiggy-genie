@@ -97,13 +97,13 @@ def _compact_tool_result_for_llm(tool_name: str, result: Dict[str, Any]) -> Dict
             de: Dict[str, Any] = {
                 "id": d.get("id"),
                 "name": d.get("name"),
-                "p": d.get("price"),
-                "sp": d.get("spice_level"),
-                "v": d.get("veg_type"),
+                "price": d.get("price"),
+                "spice": d.get("spice_level"),
+                "veg_type": d.get("veg_type"),
                 "eta": d.get("estimated_eta_minutes"),
             }
             if d.get("jain_friendly"):
-                de["jain"] = True
+                de["jain_friendly"] = True
             if d.get("allergens"):
                 de["alg"] = d["allergens"]
             compact_dishes.append(de)

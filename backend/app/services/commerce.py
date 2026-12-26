@@ -348,6 +348,7 @@ def get_menu(
     min_spice: Optional[int] = None,
     max_spice: Optional[int] = None,
     exclude_terms: Optional[List[str]] = None,
+    jain_only: Optional[bool] = None,
 ) -> MenuOut:
     """Retrieve a restaurant's menu annotated with per-user safety & ETA."""
     r = db.scalar(
@@ -375,9 +376,14 @@ def get_menu(
     eligible_count = 0
     for d in sorted(r.dishes, key=lambda x: (-x.rating, x.price)):
         dto = _dish_to_out(d, r, user)
+        if jain_only:
+            jain_ok, jain_reason = check_diet_compatibility("jain", d.veg_type, d.jain_friendly)
+            if not jain_ok:
+                dto.eligible_for_user = False
+                dto.ineligible_reason = jain_reason
         if dto.eligible_for_user:
             eligible_count += 1
-        if only_eligible and not dto.eligible_for_user:
+        if (only_eligible or jain_only) and not dto.eligible_for_user:
             continue
         if q_lower and q_lower not in d.name.lower():
             continue

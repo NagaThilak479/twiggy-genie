@@ -210,7 +210,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ onTrackOrder }) => {
                     </div>
                   </div>
 
-                  {/* Lifecycle bar — Banana-leaf green completed & turmeric active */}
+                  {/* Lifecycle bar — semantic green for completed steps, brand orange for current */}
                   {!isCancelled && (
                     <div className="grid grid-cols-5 gap-1.5 pt-2">
                       {LIFECYCLE.map((step, i) => {
@@ -221,18 +221,18 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ onTrackOrder }) => {
                             <div
                               className={`h-2 rounded-full transition-all duration-500 ${
                                 done
-                                  ? 'bg-[#15803D]'
+                                  ? 'bg-emerald-600'
                                   : current
-                                  ? 'bg-[#EAB308] animate-pulse'
-                                  : 'bg-[#E6DFD2]'
+                                  ? 'bg-[#FF5A1F] animate-pulse'
+                                  : 'bg-[#ECE4D8]'
                               }`}
                             />
                             <div
                               className={`text-[10px] font-semibold truncate ${
                                 current
-                                  ? 'text-[#854D0E]'
+                                  ? 'text-[#E04610]'
                                   : done
-                                  ? 'text-[#14532D]'
+                                  ? 'text-emerald-700'
                                   : 'text-[#8C8378]'
                               }`}
                             >

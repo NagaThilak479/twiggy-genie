@@ -15,7 +15,6 @@ import {
 } from 'lucide-react';
 import { FloatingFoodHero, type FloatingImage } from '@/components/ui/hero-section-7';
 import { DishOrbitCarousel, type Dish as OrbitDish } from '@/components/ui/dish-orbit-carousel';
-import { BananaLeafIntro } from '@/components/BananaLeafIntro';
 import { getCategoryImage, getRestaurantCoverImage } from '@/lib/cuisineImages';
 import { api } from '@/services/api';
 import type { Restaurant, UserProfile } from '@/types';
@@ -305,30 +304,28 @@ export const LandingPage: React.FC<Props> = ({
   const featured = liveRestaurants ?? CATALOG_PREVIEW;
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-[#FAF6EE] text-[#1B120C] flex flex-col">
-      <BananaLeafIntro />
-
-      {/* Navigation Bar — Dark Wood & Banana-Leaf Accents */}
-      <header className="sticky top-0 z-40 bg-[#1B120C]/95 backdrop-blur-md border-b border-[#14532D]/60 text-[#FAF6EE]">
+    <div className="min-h-screen overflow-x-hidden bg-[#FFFBF5] text-[#14151A] flex flex-col">
+      {/* Navigation Bar — Warm Cream & Coral Orange */}
+      <header className="sticky top-0 z-40 bg-[#FFFBF5]/92 backdrop-blur-md border-b border-[#ECE4D8]">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-4">
-          <a href="#top" className="flex items-center gap-2 group shrink-0">
-            <div className="h-9 w-9 rounded-xl bg-[#15803D] border border-[#EAB308]/40 flex items-center justify-center shadow-sm group-hover:scale-105 transition">
-              <Sparkles className="h-4.5 w-4.5 text-[#FEF08A]" />
+          <a href="#top" className="flex items-center gap-2.5 group shrink-0">
+            <div className="h-9 w-9 rounded-xl bg-[#FF5A1F] flex items-center justify-center shadow-sm shadow-[#FF5A1F]/30 group-hover:scale-105 transition">
+              <Sparkles className="h-4.5 w-4.5 text-white" />
             </div>
             <div className="leading-tight">
-              <div className="font-display font-bold text-[14px] sm:text-[15px] text-[#FAF6EE]">Twiggy Genie</div>
-              <div className="text-[10px] font-medium text-[#86EFAC]/85 hidden sm:block">
+              <div className="font-display font-bold text-[14px] sm:text-[15px] text-[#14151A]">Twiggy Genie</div>
+              <div className="text-[10px] font-medium text-[#7A746C] hidden sm:block">
                 AI Food Ordering
               </div>
             </div>
           </a>
 
-          <nav aria-label="Landing sections" className="hidden md:flex items-center gap-7 text-xs font-semibold text-[#E6DDD0]">
-            <a href="#cities" className="hover:text-[#FDE047] transition">Cities</a>
-            <a href="#how-it-works" className="hover:text-[#FDE047] transition">How It Works</a>
-            <a href="#categories" className="hover:text-[#FDE047] transition">Categories</a>
-            <a href="#featured" className="hover:text-[#FDE047] transition">Featured</a>
-            <a href="#safety" className="hover:text-[#FDE047] transition">Safety</a>
+          <nav aria-label="Landing sections" className="hidden md:flex items-center gap-7 text-xs font-semibold text-[#525665]">
+            <a href="#cities" className="hover:text-[#FF5A1F] transition">Cities</a>
+            <a href="#how-it-works" className="hover:text-[#FF5A1F] transition">How It Works</a>
+            <a href="#categories" className="hover:text-[#FF5A1F] transition">Categories</a>
+            <a href="#featured" className="hover:text-[#FF5A1F] transition">Featured</a>
+            <a href="#safety" className="hover:text-[#FF5A1F] transition">Safety</a>
           </nav>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -336,7 +333,7 @@ export const LandingPage: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={onStartOrdering}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#EAB308] hover:bg-[#CA8A04] text-[#1B120C] px-3.5 sm:px-4 py-2 text-xs font-bold shadow-sm transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#FF5A1F] hover:bg-[#E04610] text-white px-3.5 sm:px-4 py-2 text-xs font-bold shadow-sm shadow-[#FF5A1F]/25 transition cursor-pointer"
               >
                 Open App
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -346,14 +343,14 @@ export const LandingPage: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={onOpenSignIn}
-                  className="rounded-full px-2.5 sm:px-3.5 py-2 text-xs font-semibold text-[#FEF9C3] hover:bg-white/10 transition cursor-pointer"
+                  className="rounded-full px-2.5 sm:px-3.5 py-2 text-xs font-semibold text-[#14151A] hover:bg-[#ECE4D8]/60 transition cursor-pointer"
                 >
                   Sign In
                 </button>
                 <button
                   type="button"
                   onClick={onStartOrdering}
-                  className="inline-flex items-center gap-1 rounded-full bg-[#EAB308] hover:bg-[#CA8A04] text-[#1B120C] px-3 sm:px-4 py-2 text-xs font-bold shadow-sm transition cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center gap-1 rounded-full bg-[#FF5A1F] hover:bg-[#E04610] text-white px-3 sm:px-4 py-2 text-xs font-bold shadow-sm shadow-[#FF5A1F]/25 transition cursor-pointer whitespace-nowrap"
                 >
                   Start Ordering
                 </button>
@@ -371,20 +368,20 @@ export const LandingPage: React.FC<Props> = ({
           images={HERO_IMAGES}
           badge={
             <div className="flex flex-wrap items-center justify-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#1B120C] text-[#FEF08A] px-3.5 py-1 text-[11px] font-bold uppercase tracking-wider shadow-sm">
-                <Sparkles className="h-3.5 w-3.5 text-[#EAB308]" />
-                South Indian Warmth · Safe AI
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/95 border border-[#ECE4D8] px-3.5 py-1 text-[11px] font-bold uppercase tracking-wider text-[#E04610] shadow-xs">
+                <Sparkles className="h-3.5 w-3.5 text-[#FF5A1F]" />
+                AI Food Ordering
               </span>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#ECFDF3] border border-[#BBF7D0] px-3 py-1 text-[11px] font-semibold text-[#14532D] shadow-xs">
-                <ShieldCheck className="h-3.5 w-3.5 text-[#15803D]" />
-                Allergen Safe
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-[11px] font-semibold text-emerald-800 shadow-xs">
+                <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+                100% Allergen Safe
               </span>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FEFCE8] border border-[#FDE047] px-3 py-1 text-[11px] font-semibold text-[#854D0E] shadow-xs">
-                <Clock className="h-3.5 w-3.5 text-[#D97706]" />
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/95 border border-[#ECE4D8] px-3 py-1 text-[11px] font-semibold text-[#14151A] shadow-xs">
+                <Clock className="h-3.5 w-3.5 text-[#FF5A1F]" />
                 Under 30 mins
               </span>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-white border border-[#E6DFD2] px-3 py-1 text-[11px] font-semibold text-[#1B120C] shadow-xs">
-                <Mic className="h-3.5 w-3.5 text-[#15803D]" />
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/95 border border-[#ECE4D8] px-3 py-1 text-[11px] font-semibold text-[#14151A] shadow-xs">
+                <Mic className="h-3.5 w-3.5 text-[#FF5A1F]" />
                 Voice &amp; Hinglish
               </span>
             </div>
@@ -394,27 +391,27 @@ export const LandingPage: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={onStartOrdering}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full bg-[#15803D] hover:bg-[#14532D] text-[#FAF6EE] px-7 py-3.5 text-sm font-bold tracking-tight shadow-lg shadow-[#14532D]/25 transition cursor-pointer"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full bg-[#FF5A1F] hover:bg-[#E04610] text-white px-7 py-3.5 text-sm font-bold tracking-tight shadow-lg shadow-[#FF5A1F]/25 transition cursor-pointer"
               >
                 Start Ordering
-                <ArrowRight className="h-4 w-4 text-[#FDE047]" />
+                <ArrowRight className="h-4 w-4" />
               </button>
               <button
                 type="button"
                 onClick={() => onExploreRestaurants()}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full bg-[#1B120C] hover:bg-[#2B1D14] text-[#FEF9C3] px-7 py-3.5 text-sm font-bold tracking-tight shadow-md transition cursor-pointer"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full bg-[#14151A] hover:bg-[#272933] text-white px-7 py-3.5 text-sm font-bold tracking-tight shadow-md transition cursor-pointer"
               >
-                <Store className="h-4 w-4 text-[#EAB308]" />
+                <Store className="h-4 w-4 text-[#FF8A5C]" />
                 Explore Restaurants
               </button>
             </>
           }
           footer={
-            <div className="flex flex-wrap items-center justify-center gap-2 text-xs font-semibold text-[#5C5349]">
+            <div className="flex flex-wrap items-center justify-center gap-2 text-xs font-semibold text-[#646978]">
               {['120 restaurants', '3,000 dishes', '6 Indian cities', 'Live order tracking'].map((item) => (
                 <span
                   key={item}
-                  className="rounded-full bg-white/90 border border-[#E6DFD2] px-3 py-1 shadow-2xs"
+                  className="rounded-full bg-white/90 border border-[#ECE4D8] px-3 py-1 shadow-2xs"
                 >
                   {item}
                 </span>
@@ -423,17 +420,17 @@ export const LandingPage: React.FC<Props> = ({
           }
         />
 
-        {/* Scrolling 6-City Ticker — Banana-Leaf Green & Turmeric */}
+        {/* Scrolling 6-City Ticker — Orange & Cream */}
         <section
           aria-label="Cities we serve"
-          className="bg-[#14532D] text-[#FEF9C3] border-y border-[#15803D] py-3.5 overflow-hidden select-none"
+          className="bg-[#FF5A1F] text-[#FFFBF5] border-y border-[#E04610] py-3.5 overflow-hidden select-none"
         >
           <div className="animate-city-marquee flex items-center gap-10 text-xs font-bold uppercase tracking-[0.2em]">
             {[0, 1].map((dup) => (
               <div key={dup} className="flex items-center gap-10 pr-10 shrink-0" aria-hidden={dup === 1}>
                 {['Bengaluru', 'Mumbai', 'Delhi', 'Hyderabad', 'Chennai', 'Pune'].map((cityName) => (
                   <span key={`${dup}-${cityName}`} className="inline-flex items-center gap-3 whitespace-nowrap">
-                    <span className="h-2 w-2 rounded-full bg-[#EAB308]" />
+                    <span className="h-2 w-2 rounded-full bg-[#FFFBF5]" />
                     <span>{cityName}</span>
                   </span>
                 ))}
@@ -443,24 +440,24 @@ export const LandingPage: React.FC<Props> = ({
         </section>
 
         {/* 6-City Showcase Strip */}
-        <section id="cities" className="bg-[#FAF6EE] pt-14 sm:pt-16 pb-10 border-b border-[#E6DFD2]">
+        <section id="cities" className="bg-[#FFFBF5] pt-14 sm:pt-16 pb-10 border-b border-[#ECE4D8]">
           <div className="max-w-6xl mx-auto px-4 sm:px-6">
             <div className="flex flex-wrap items-end justify-between gap-4 mb-7">
               <div>
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.18em] text-[#15803D]">
-                  <MapPin className="h-3.5 w-3.5 text-[#D97706]" /> Delivering Across India
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.18em] text-[#FF5A1F]">
+                  <MapPin className="h-3.5 w-3.5" /> Delivering Across India
                 </span>
-                <h2 className="font-display text-2xl sm:text-4xl font-extrabold tracking-tight text-[#1B120C] mt-1.5">
+                <h2 className="font-display text-2xl sm:text-4xl font-extrabold tracking-tight text-[#14151A] mt-1.5">
                   Six cities. Bold kitchens.
                 </h2>
               </div>
               <button
                 type="button"
                 onClick={() => onExploreRestaurants()}
-                className="inline-flex items-center gap-1.5 rounded-full bg-white border border-[#E6DFD2] hover:border-[#15803D] px-4 py-2 text-xs font-bold text-[#1B120C] transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-full bg-white border border-[#ECE4D8] hover:border-[#FF5A1F] px-4 py-2 text-xs font-bold text-[#14151A] transition cursor-pointer"
               >
                 Explore all cities
-                <ArrowRight className="h-3.5 w-3.5 text-[#15803D]" />
+                <ArrowRight className="h-3.5 w-3.5 text-[#FF5A1F]" />
               </button>
             </div>
 
@@ -470,7 +467,7 @@ export const LandingPage: React.FC<Props> = ({
                   key={city.name}
                   type="button"
                   onClick={() => onExploreRestaurants(undefined, city.name)}
-                  className="group relative overflow-hidden rounded-2xl border border-[#E6DFD2] bg-[#1B120C] text-left aspect-[4/5] shadow-sm hover:-translate-y-1 hover:shadow-xl hover:border-[#EAB308]/80 transition-all duration-300 cursor-pointer"
+                  className="group relative overflow-hidden rounded-2xl border border-[#ECE4D8] bg-[#14151A] text-left aspect-[4/5] shadow-sm hover:-translate-y-1 hover:shadow-xl hover:border-[#FF5A1F]/70 transition-all duration-300 cursor-pointer"
                 >
                   <img
                     src={city.image}
@@ -485,7 +482,7 @@ export const LandingPage: React.FC<Props> = ({
                     </span>
                     <div className="font-display font-extrabold text-base text-white tracking-tight leading-tight flex items-center justify-between gap-1">
                       <span>{city.name}</span>
-                      <ArrowRight className="h-3.5 w-3.5 text-[#FDE047] opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all shrink-0" />
+                      <ArrowRight className="h-3.5 w-3.5 text-[#FF8A5C] opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all shrink-0" />
                     </div>
                     <p className="text-[10px] text-white/75 mt-1 leading-snug line-clamp-2">
                       {city.tagline}
@@ -498,12 +495,12 @@ export const LandingPage: React.FC<Props> = ({
         </section>
 
         {/* 3. Featured Dishes — 21st.dev Dish Orbit Carousel (GSAP ScrollTrigger) */}
-        <section id="featured-dishes" className="bg-[#FAF6EE]">
+        <section id="featured-dishes" className="bg-[#FFFBF5]">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-14 sm:pt-16 pb-6 text-center">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FEFCE8] border border-[#FDE047] px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-[#854D0E]">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFF2EC] border border-[#FFD5C2] px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-[#E04610]">
               Featured Dishes · Showcase Preview
             </span>
-            <h2 className="font-display text-2xl sm:text-4xl lg:text-[42px] font-extrabold tracking-tight text-[#1B120C] mt-3">
+            <h2 className="font-display text-2xl sm:text-4xl lg:text-[42px] font-extrabold tracking-tight text-[#14151A] mt-3">
               A taste of what&apos;s waiting for you.
             </h2>
             <p className="text-sm sm:text-base text-[#5A5E6C] mt-2 max-w-xl mx-auto">
@@ -521,18 +518,18 @@ export const LandingPage: React.FC<Props> = ({
           />
         </section>
 
-        {/* 4. How It Works — Dark Wood & Turmeric */}
-        <section id="how-it-works" className="bg-[#1B120C] text-white border-y border-[#14532D]/50 py-16 sm:py-20 relative overflow-hidden">
+        {/* 4. How It Works — Clean Dark Ink & Orange */}
+        <section id="how-it-works" className="bg-[#14151A] text-white border-y border-white/10 py-16 sm:py-20 relative overflow-hidden">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 h-64 w-[36rem] rounded-full bg-[#15803D]/20 blur-3xl"
+            className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 h-64 w-[36rem] rounded-full bg-[#FF5A1F]/15 blur-3xl"
           />
           <div className="max-w-6xl mx-auto px-4 sm:px-6 relative z-10">
             <div className="text-center max-w-2xl mx-auto">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#14532D]/85 border border-[#86EFAC]/30 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.18em] text-[#FEF9C3]">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 border border-white/15 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.18em] text-[#FF8A5C]">
                 How It Works
               </span>
-              <h2 className="font-display text-2xl sm:text-4xl font-extrabold tracking-tight text-[#FAF6EE] mt-3">
+              <h2 className="font-display text-2xl sm:text-4xl font-extrabold tracking-tight text-white mt-3">
                 From craving to doorstep in three effortless steps
               </h2>
             </div>
@@ -541,19 +538,19 @@ export const LandingPage: React.FC<Props> = ({
               {HOW_IT_WORKS.map(({ step, icon: Icon, title, body }) => (
                 <div
                   key={step}
-                  className="animate-card-enter rounded-3xl bg-[#261A12] border border-[#EAB308]/20 hover:border-[#EAB308]/60 p-7 flex flex-col gap-5 transition-colors shadow-lg shadow-black/25"
+                  className="animate-card-enter rounded-3xl bg-white/[0.04] border border-white/10 hover:border-[#FF5A1F]/50 p-7 flex flex-col gap-5 transition-colors shadow-lg shadow-black/20"
                 >
                   <div className="flex items-center justify-between">
-                    <div className="h-12 w-12 rounded-2xl bg-[#15803D] border border-[#EAB308]/40 text-[#FEF08A] flex items-center justify-center shadow-md">
+                    <div className="h-12 w-12 rounded-2xl bg-[#FF5A1F] text-white flex items-center justify-center shadow-md shadow-[#FF5A1F]/30">
                       <Icon className="h-5 w-5" />
                     </div>
-                    <span className="font-display text-4xl font-extrabold tracking-tight text-[#EAB308]/25">
+                    <span className="font-display text-4xl font-extrabold tracking-tight text-white/15">
                       {step}
                     </span>
                   </div>
                   <div>
-                    <h3 className="font-display font-bold text-lg text-[#FAF6EE] leading-snug">{title}</h3>
-                    <p className="text-sm text-[#E6DDD0]/85 mt-2 leading-relaxed">{body}</p>
+                    <h3 className="font-display font-bold text-lg text-white leading-snug">{title}</h3>
+                    <p className="text-sm text-white/75 mt-2 leading-relaxed">{body}</p>
                   </div>
                 </div>
               ))}
@@ -562,24 +559,24 @@ export const LandingPage: React.FC<Props> = ({
         </section>
 
         {/* 5. Popular Food Categories */}
-        <section id="categories" className="py-16 sm:py-20 bg-[#FAF6EE]">
+        <section id="categories" className="py-16 sm:py-20 bg-[#FFFBF5]">
           <div className="max-w-6xl mx-auto px-4 sm:px-6">
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
-                <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#15803D]">
+                <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#FF5A1F]">
                   Popular Categories
                 </span>
-                <h2 className="font-display text-2xl sm:text-4xl font-extrabold tracking-tight text-[#1B120C] mt-1.5">
+                <h2 className="font-display text-2xl sm:text-4xl font-extrabold tracking-tight text-[#14151A] mt-1.5">
                   Explore cuisines across six Indian cities
                 </h2>
               </div>
               <button
                 type="button"
                 onClick={() => onExploreRestaurants()}
-                className="inline-flex items-center gap-1.5 rounded-full bg-white border border-[#E6DFD2] hover:border-[#15803D] px-4 py-2 text-xs font-bold text-[#1B120C] transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-full bg-white border border-[#ECE4D8] hover:border-[#FF5A1F] px-4 py-2 text-xs font-bold text-[#14151A] transition cursor-pointer"
               >
                 Browse all restaurants
-                <ArrowRight className="h-3.5 w-3.5 text-[#15803D]" />
+                <ArrowRight className="h-3.5 w-3.5 text-[#FF5A1F]" />
               </button>
             </div>
 
@@ -589,7 +586,7 @@ export const LandingPage: React.FC<Props> = ({
                   key={cat.name}
                   type="button"
                   onClick={() => onExploreRestaurants(cat.name)}
-                  className="group relative overflow-hidden rounded-2xl border border-[#E6DFD2] bg-[#1B120C] text-left aspect-[4/3] shadow-sm hover:-translate-y-1 hover:shadow-xl hover:border-[#EAB308]/80 transition-all duration-300 cursor-pointer"
+                  className="group relative overflow-hidden rounded-2xl border border-[#ECE4D8] bg-[#14151A] text-left aspect-[4/3] shadow-sm hover:-translate-y-1 hover:shadow-xl hover:border-[#FF5A1F]/70 transition-all duration-300 cursor-pointer"
                 >
                   <img
                     src={getCategoryImage(cat.name)}
@@ -597,11 +594,11 @@ export const LandingPage: React.FC<Props> = ({
                     loading="lazy"
                     className="h-full w-full object-cover opacity-85 group-hover:scale-110 group-hover:opacity-95 transition-transform duration-500"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#1B120C]/95 via-[#1B120C]/40 to-transparent" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#14151A]/95 via-[#14151A]/40 to-transparent" />
                   <div className="absolute inset-x-0 bottom-0 p-4">
                     <div className="font-display font-extrabold text-base sm:text-lg text-white tracking-tight flex items-center justify-between gap-2 leading-tight">
                       <span>{cat.name}</span>
-                      <ArrowRight className="h-4 w-4 text-[#FDE047] opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all shrink-0" />
+                      <ArrowRight className="h-4 w-4 text-[#FF8A5C] opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all shrink-0" />
                     </div>
                     <div className="text-[11px] text-white/80 mt-0.5 line-clamp-1">{cat.desc}</div>
                   </div>
@@ -612,21 +609,21 @@ export const LandingPage: React.FC<Props> = ({
         </section>
 
         {/* 6. Featured Restaurants */}
-        <section id="featured" className="py-16 sm:py-20 bg-white border-y border-[#E6DFD2]">
+        <section id="featured" className="py-16 sm:py-20 bg-white border-y border-[#ECE4D8]">
           <div className="max-w-6xl mx-auto px-4 sm:px-6">
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
-                <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#15803D]">
+                <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#FF5A1F]">
                   Featured Restaurants
                 </span>
-                <h2 className="font-display text-2xl sm:text-4xl font-extrabold tracking-tight text-[#1B120C] mt-1.5">
+                <h2 className="font-display text-2xl sm:text-4xl font-extrabold tracking-tight text-[#14151A] mt-1.5">
                   Top-rated kitchens ready to cook
                 </h2>
               </div>
               <button
                 type="button"
                 onClick={() => onExploreRestaurants()}
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#15803D] hover:text-[#14532D] hover:underline cursor-pointer"
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#E04610] hover:underline cursor-pointer"
               >
                 See all kitchens
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -639,9 +636,9 @@ export const LandingPage: React.FC<Props> = ({
                   key={r.id}
                   type="button"
                   onClick={() => onExploreRestaurants(r.cuisine, r.city)}
-                  className="animate-card-enter group text-left rounded-3xl overflow-hidden border border-[#E6DFD2] bg-white hover:border-[#15803D]/70 hover:-translate-y-0.5 hover:shadow-xl transition-all duration-300 flex flex-col cursor-pointer"
+                  className="animate-card-enter group text-left rounded-3xl overflow-hidden border border-[#ECE4D8] bg-white hover:border-[#FF5A1F]/60 hover:-translate-y-0.5 hover:shadow-xl transition-all duration-300 flex flex-col cursor-pointer"
                 >
-                  <div className="relative h-40 w-full overflow-hidden bg-[#1B120C]">
+                  <div className="relative h-40 w-full overflow-hidden bg-[#14151A]">
                     <img
                       src={getRestaurantCoverImage(r.cuisine, `${r.id}-${idx}`)}
                       alt={`${r.name} — ${r.cuisine}`}
@@ -650,18 +647,18 @@ export const LandingPage: React.FC<Props> = ({
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-black/20" />
                     <div className="absolute top-3 left-3">
-                      <span className="inline-flex items-center gap-1 rounded-full bg-[#15803D]/95 text-white px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider shadow-xs">
-                        <span className="h-1.5 w-1.5 rounded-full bg-[#FDE047]" />
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/95 text-white px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider shadow-xs">
+                        <span className="h-1.5 w-1.5 rounded-full bg-white" />
                         Open
                       </span>
                     </div>
                     <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1 rounded-lg bg-[#14532D] text-[#FEF9C3] px-2 py-0.5 text-[11px] font-bold shadow-sm">
-                        <Star className="h-3 w-3 fill-[#FDE047] text-[#FDE047]" />
+                      <span className="inline-flex items-center gap-1 rounded-lg bg-[#0F8A43] text-white px-2 py-0.5 text-[11px] font-bold shadow-sm">
+                        <Star className="h-3 w-3 fill-white text-white" />
                         {r.rating}
                       </span>
-                      <span className="inline-flex items-center gap-1 rounded-lg bg-white/95 backdrop-blur-sm text-[#1B120C] px-2 py-0.5 text-[11px] font-bold shadow-sm">
-                        <Clock className="h-3 w-3 text-[#D97706]" />
+                      <span className="inline-flex items-center gap-1 rounded-lg bg-white/95 backdrop-blur-sm text-[#14151A] px-2 py-0.5 text-[11px] font-bold shadow-sm">
+                        <Clock className="h-3 w-3 text-[#FF5A1F]" />
                         {r.estimated_eta_minutes ? `~${r.estimated_eta_minutes} min` : r.open_hours}
                       </span>
                     </div>
@@ -669,16 +666,16 @@ export const LandingPage: React.FC<Props> = ({
 
                   <div className="p-4 flex-1 flex flex-col justify-between gap-3">
                     <div>
-                      <h3 className="font-display font-extrabold text-base text-[#1B120C] truncate">
+                      <h3 className="font-display font-extrabold text-base text-[#14151A] truncate">
                         {r.name}
                       </h3>
-                      <p className="text-xs text-[#6B5F52] mt-0.5 font-medium">
+                      <p className="text-xs text-[#646978] mt-0.5 font-medium">
                         {r.cuisine} · {r.city} · {'₹'.repeat(r.price_band)}
                       </p>
                     </div>
                     <div className="flex items-center justify-between pt-2.5 border-t border-[#F0EAE0] text-xs">
-                      <span className="text-[#6B5F52] font-medium">Safety-checked menu</span>
-                      <span className="font-bold text-[#15803D] group-hover:translate-x-0.5 transition-transform">
+                      <span className="text-[#646978] font-medium">Safety-checked menu</span>
+                      <span className="font-bold text-[#FF5A1F] group-hover:translate-x-0.5 transition-transform">
                         Explore →
                       </span>
                     </div>
@@ -689,21 +686,21 @@ export const LandingPage: React.FC<Props> = ({
           </div>
         </section>
 
-        {/* 7. Dietary Safety & AI Ordering Features — Dark Wood & Banana Leaf */}
-        <section id="safety" className="py-16 sm:py-20 bg-[#1B120C] text-white relative overflow-hidden">
+        {/* 7. Dietary Safety & AI Ordering Features — Dark Ink & Orange */}
+        <section id="safety" className="py-16 sm:py-20 bg-[#14151A] text-white relative overflow-hidden">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -top-28 -right-28 h-80 w-80 rounded-full bg-[#15803D]/25 blur-3xl"
+            className="pointer-events-none absolute -top-28 -right-28 h-80 w-80 rounded-full bg-[#FF5A1F]/20 blur-3xl"
           />
           <div className="max-w-6xl mx-auto px-4 sm:px-6 relative z-10">
             <div className="max-w-2xl">
-              <span className="text-[11px] font-bold uppercase tracking-widest text-[#FDE047]">
+              <span className="text-[11px] font-bold uppercase tracking-widest text-[#FF8A5C]">
                 Dietary Safety & AI Guardrails
               </span>
-              <h2 className="font-display text-2xl sm:text-3xl font-bold mt-2 leading-snug text-[#FAF6EE]">
+              <h2 className="font-display text-2xl sm:text-3xl font-bold mt-2 leading-snug text-white">
                 Built for conversational convenience. Secured in backend code.
               </h2>
-              <p className="text-sm text-[#E6DDD0]/80 mt-3 leading-relaxed">
+              <p className="text-sm text-white/70 mt-3 leading-relaxed">
                 Genie and external MCP assistants share the exact same commerce backend and safety checks,
                 so no prompt injection or ambiguous message can violate your diet, allergens, or budget.
               </p>
@@ -713,14 +710,14 @@ export const LandingPage: React.FC<Props> = ({
               {SAFETY_FEATURES.map(({ icon: Icon, title, desc }) => (
                 <div
                   key={title}
-                  className="rounded-2xl bg-[#261A12] border border-[#15803D]/35 p-5 flex items-start gap-4"
+                  className="rounded-2xl bg-white/[0.04] border border-white/10 p-5 flex items-start gap-4"
                 >
-                  <div className="h-10 w-10 rounded-xl bg-[#14532D] border border-[#EAB308]/35 flex items-center justify-center shrink-0">
-                    <Icon className="h-5 w-5 text-[#FDE047]" />
+                  <div className="h-10 w-10 rounded-xl bg-[#FF5A1F]/15 border border-[#FF5A1F]/30 flex items-center justify-center shrink-0">
+                    <Icon className="h-5 w-5 text-[#FF8A5C]" />
                   </div>
                   <div>
-                    <h3 className="font-display font-bold text-sm text-[#FAF6EE]">{title}</h3>
-                    <p className="text-xs text-[#E6DDD0]/75 mt-1 leading-relaxed">{desc}</p>
+                    <h3 className="font-display font-bold text-sm text-white">{title}</h3>
+                    <p className="text-xs text-white/65 mt-1 leading-relaxed">{desc}</p>
                   </div>
                 </div>
               ))}
@@ -730,7 +727,7 @@ export const LandingPage: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={onStartOrdering}
-                className="inline-flex items-center gap-2 rounded-full bg-[#EAB308] hover:bg-[#CA8A04] text-[#1B120C] px-6 py-3 text-sm font-bold shadow-lg transition cursor-pointer"
+                className="inline-flex items-center gap-2 rounded-full bg-[#FF5A1F] hover:bg-[#E04610] text-white px-6 py-3 text-sm font-bold shadow-lg shadow-[#FF5A1F]/25 transition cursor-pointer"
               >
                 Start Ordering with Genie
                 <ArrowRight className="h-4 w-4" />
@@ -738,7 +735,7 @@ export const LandingPage: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => onExploreRestaurants()}
-                className="inline-flex items-center gap-2 rounded-full bg-[#15803D] hover:bg-[#14532D] text-[#FAF6EE] border border-[#86EFAC]/30 px-6 py-3 text-sm font-bold transition cursor-pointer"
+                className="inline-flex items-center gap-2 rounded-full bg-white/10 hover:bg-white/15 text-white border border-white/20 px-6 py-3 text-sm font-bold transition cursor-pointer"
               >
                 Explore Restaurants
               </button>
@@ -748,11 +745,11 @@ export const LandingPage: React.FC<Props> = ({
       </main>
 
       {/* 8. Footer */}
-      <footer className="bg-[#120B07] text-[#E6DDD0]/70 border-t border-[#14532D]/50 py-10">
+      <footer className="bg-[#0F1014] text-white/65 border-t border-white/10 py-10">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-6 text-xs">
           <div className="flex items-center gap-2.5">
-            <div className="h-8 w-8 rounded-lg bg-[#15803D] border border-[#EAB308]/40 flex items-center justify-center">
-              <Sparkles className="h-4 w-4 text-[#FEF08A]" />
+            <div className="h-8 w-8 rounded-lg bg-[#FF5A1F] flex items-center justify-center">
+              <Sparkles className="h-4 w-4 text-white" />
             </div>
             <div>
               <div className="font-display font-bold text-white text-sm">Twiggy Genie</div>

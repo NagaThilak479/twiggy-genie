@@ -34,19 +34,19 @@ export const FloatingFoodHero: React.FC<FloatingFoodHeroProps> = ({
   return (
     <section
       className={cn(
-        'relative w-full overflow-hidden bg-[#FAF6EE] text-[#1B120C]',
+        'relative w-full overflow-hidden bg-[#FFFBF5] text-[#14151A]',
         'min-h-[540px] sm:min-h-[600px] lg:min-h-[660px]',
         'flex items-center justify-center px-4 sm:px-6 pt-24 pb-20 sm:py-24',
         className
       )}
     >
-      {/* Subtle turmeric & banana-leaf radial glow behind the headline */}
+      {/* Subtle warm orange radial glow behind the headline */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0"
         style={{
           background:
-            'radial-gradient(circle at 50% 42%, rgba(234, 179, 8, 0.16) 0%, rgba(21, 128, 61, 0.08) 36%, rgba(250, 246, 238, 0) 70%)',
+            'radial-gradient(circle at 50% 42%, rgba(255, 90, 31, 0.14) 0%, rgba(255, 196, 158, 0.12) 32%, rgba(255, 251, 245, 0) 68%)',
         }}
       />
 

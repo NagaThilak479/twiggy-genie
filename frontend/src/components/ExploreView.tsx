@@ -223,7 +223,7 @@ export const ExploreView: React.FC<Props> = ({ user, onAddToCart, initialCuisine
                 key={d.id}
                 style={{ animationDelay: `${Math.min(idx, 8) * 35}ms` }}
                 className={`animate-card-enter rounded-2xl border p-4 bg-white flex flex-col justify-between gap-3 transition ${
-                  d.eligible_for_user ? 'border-[#E6DFD2] hover:border-[#15803D]/50' : 'border-rose-100 bg-rose-50/20 opacity-85'
+                  d.eligible_for_user ? 'border-[#ECE4D8] hover:border-[#FF5A1F]/50' : 'border-rose-100 bg-rose-50/20 opacity-85'
                 }`}
               >
                 <div>
@@ -264,11 +264,11 @@ export const ExploreView: React.FC<Props> = ({ user, onAddToCart, initialCuisine
                   <button
                     type="button"
                     onClick={() => handleAdd(d)}
-                    className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                    className={`inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
                       addedDishId === d.id ? 'animate-cart-pop ' : ''
                     }${
                       d.eligible_for_user && selectedMenu.restaurant.is_open
-                        ? 'bg-[#15803D] hover:bg-[#14532D] text-white'
+                        ? 'bg-[#FF5A1F] hover:bg-[#E04610] text-white'
                         : 'bg-[#F3F4F6] text-[#6B7280] hover:bg-rose-50 hover:text-rose-700'
                     }`}
                     title="Attempt to add (guardrails enforce safety on backend)"
@@ -455,7 +455,7 @@ export const ExploreView: React.FC<Props> = ({ user, onAddToCart, initialCuisine
                   type="button"
                   onClick={() => openMenu(r)}
                   style={{ animationDelay: `${Math.min(idx, 8) * 35}ms` }}
-                  className="animate-card-enter group text-left rounded-2xl overflow-hidden border border-[#E6DFD2] bg-white hover:border-[#15803D]/60 hover:-translate-y-0.5 hover:shadow-lg transition-all duration-200 flex flex-col cursor-pointer"
+                  className="animate-card-enter group text-left rounded-2xl overflow-hidden border border-[#ECE4D8] bg-white hover:border-[#FF5A1F]/60 hover:-translate-y-0.5 hover:shadow-lg transition-all duration-200 flex flex-col cursor-pointer"
                 >
                   <div className="relative h-36 w-full overflow-hidden bg-[#14151A]">
                     <img

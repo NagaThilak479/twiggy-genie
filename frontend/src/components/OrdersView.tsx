@@ -114,7 +114,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ onTrackOrder }) => {
               const canAdvance = !isCancelled && o.status !== 'DELIVERED';
 
               return (
-                <div key={o.id} className="rounded-2xl bg-white border border-[#E7E9EE] overflow-hidden shadow-2xs space-y-0">
+                <div key={o.id} className="card-elevated rounded-2xl bg-white border border-[#ECE4D8] overflow-hidden space-y-0">
                   {/* Light ETA Header for active orders */}
                   {!isCancelled && o.status !== 'DELIVERED' && (
                     <div className="bg-[#FFFBF5] text-[#14151A] border-b border-[#ECE4D8] px-5 py-3 flex flex-wrap items-center justify-between gap-3">
@@ -138,7 +138,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ onTrackOrder }) => {
                       <button
                         type="button"
                         onClick={() => onTrackOrder(o.id)}
-                        className="inline-flex items-center gap-1.5 rounded-full bg-[#FF5A1F] hover:bg-[#E04610] text-white px-3.5 py-1.5 text-[11px] font-bold shadow-xs cursor-pointer transition"
+                        className="btn-orange inline-flex items-center gap-1.5 rounded-full bg-[#FF5A1F] hover:bg-[#E04610] text-white px-3.5 py-1.5 text-[11px] font-bold cursor-pointer"
                       >
                         <Navigation className="h-3 w-3" />
                         Live Map
@@ -179,7 +179,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ onTrackOrder }) => {
                         <button
                           type="button"
                           onClick={() => onTrackOrder(o.id)}
-                          className="inline-flex items-center gap-1.5 rounded-full bg-[#FF5A1F] hover:bg-[#E04610] text-white px-3.5 py-1.5 text-[11px] font-semibold shadow-xs cursor-pointer"
+                          className="btn-orange inline-flex items-center gap-1.5 rounded-full bg-[#FF5A1F] hover:bg-[#E04610] text-white px-3.5 py-1.5 text-[11px] font-semibold cursor-pointer"
                         >
                           <Navigation className="h-3 w-3" />
                           Track Order

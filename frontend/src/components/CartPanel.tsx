@@ -281,7 +281,7 @@ export const CartPanel: React.FC<Props> = ({
                 type="button"
                 onClick={handlePreview}
                 disabled={busy || cart.restaurant_is_open === false}
-                className="w-full py-3 rounded-full bg-[#FF5A1F] hover:bg-[#E04610] text-white text-xs font-bold shadow-md shadow-[#FF5A1F]/25 transition disabled:opacity-50 cursor-pointer"
+                className="btn-orange w-full py-3 rounded-full bg-[#FF5A1F] hover:bg-[#E04610] text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
               >
                 {busy ? 'Validating & Generating Preview...' : 'Preview Order & Confirm'}
               </button>

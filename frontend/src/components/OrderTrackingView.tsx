@@ -692,7 +692,7 @@ export const OrderTrackingView: React.FC<Props> = ({ orderId, onBack }) => {
         )}
 
         {/* Main Card: Status + ETA + Map */}
-        <div className="rounded-3xl overflow-hidden bg-white border border-[#ECE4D8] shadow-sm">
+        <div className="rounded-3xl overflow-hidden bg-white border border-[#ECE4D8] shadow-[0_1px_2px_rgba(20,21,26,0.06),0_12px_32px_rgba(20,21,26,0.10)]">
           {/* Status & ETA Strip — Light Card */}
           <div className="px-5 py-4 bg-white text-[#14151A] border-b border-[#ECE4D8] flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
@@ -781,7 +781,7 @@ export const OrderTrackingView: React.FC<Props> = ({ orderId, onBack }) => {
                     type="button"
                     disabled={actionBusy}
                     onClick={() => handleDemoAction('start')}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-[#FF5A1F] hover:bg-[#E04610] text-white px-3.5 py-1.5 text-xs font-bold shadow-xs transition cursor-pointer disabled:opacity-60"
+                    className="btn-orange inline-flex items-center gap-1.5 rounded-full bg-[#FF5A1F] hover:bg-[#E04610] text-white px-3.5 py-1.5 text-xs font-bold cursor-pointer disabled:opacity-60"
                   >
                     <Play className="h-3.5 w-3.5" />
                     {(snapshot.demo_step_count || 0) > 0 ? 'Resume' : 'Start demo'}
@@ -802,7 +802,7 @@ export const OrderTrackingView: React.FC<Props> = ({ orderId, onBack }) => {
         </div>
 
         {/* Short Timeline + Compact Order Actions */}
-        <div className="rounded-3xl bg-white border border-[#ECE4D8] p-5 space-y-4">
+        <div className="card-elevated rounded-3xl bg-white border border-[#ECE4D8] p-5 space-y-4">
           {!isCancelled ? (
             <div className="grid grid-cols-5 gap-2" aria-label="Order timeline">
               {FIVE_STAGES.map((stage, i) => {

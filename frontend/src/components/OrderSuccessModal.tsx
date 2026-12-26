@@ -97,7 +97,7 @@ export const OrderSuccessModal: React.FC<Props> = ({ order, onTrackOrder, onClos
             <button
               type="button"
               onClick={() => onTrackOrder(order.id)}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-full bg-[#FF5A1F] hover:bg-[#E04610] text-white py-3 text-sm font-semibold shadow-lg shadow-[#FF5A1F]/25 transition cursor-pointer"
+              className="btn-orange w-full inline-flex items-center justify-center gap-2 rounded-full bg-[#FF5A1F] hover:bg-[#E04610] text-white py-3 text-sm font-semibold cursor-pointer"
             >
               <Navigation className="h-4 w-4" />
               Track Order Live

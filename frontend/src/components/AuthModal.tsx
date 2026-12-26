@@ -372,7 +372,7 @@ export const AuthModal: React.FC<Props> = ({ onAuthenticated, onBack, notice }) 
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3.5 rounded-full bg-[#FF5A1F] hover:bg-[#E04610] text-white font-bold text-sm inline-flex items-center justify-center gap-2 transition shadow-lg shadow-[#FF5A1F]/25 disabled:opacity-60 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#FF5A1F]/40 focus:ring-offset-2"
+              className="btn-orange w-full py-3.5 rounded-full bg-[#FF5A1F] hover:bg-[#E04610] text-white font-bold text-sm inline-flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#FF5A1F]/40 focus:ring-offset-2"
             >
               {loading ? (
                 <>

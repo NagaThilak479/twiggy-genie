@@ -365,7 +365,7 @@ export const ExploreView: React.FC<Props> = ({ user, onAddToCart, initialCuisine
             <button
               type="button"
               onClick={fetchRestaurants}
-              className="px-4 py-2 rounded-full bg-[#FF5A1F] text-white text-xs font-bold hover:bg-[#E04610] cursor-pointer"
+              className="btn-orange px-4 py-2 rounded-full bg-[#FF5A1F] text-white text-xs font-bold hover:bg-[#E04610] cursor-pointer"
             >
               Filter
             </button>
@@ -455,18 +455,18 @@ export const ExploreView: React.FC<Props> = ({ user, onAddToCart, initialCuisine
                   type="button"
                   onClick={() => openMenu(r)}
                   style={{ animationDelay: `${Math.min(idx, 8) * 35}ms` }}
-                  className="animate-card-enter group text-left rounded-2xl overflow-hidden border border-[#ECE4D8] bg-white hover:border-[#FF5A1F]/60 hover:-translate-y-0.5 hover:shadow-lg transition-all duration-200 flex flex-col cursor-pointer"
+                  className="card-elevated animate-card-enter group text-left rounded-2xl overflow-hidden border border-[#ECE4D8] bg-white hover:border-[#FF5A1F]/60 flex flex-col cursor-pointer"
                 >
-                  <div className="relative h-36 w-full overflow-hidden bg-[#14151A]">
+                  <div className="relative h-36 w-full overflow-hidden bg-white">
                     <img
                       src={getRestaurantCoverImage(r.cuisine, `${r.id}-${idx}`)}
                       alt={`${r.name} — ${r.cuisine}`}
                       loading="lazy"
-                      className={`h-full w-full object-cover group-hover:scale-105 transition-transform duration-500 ${
+                      className={`photo-zoom h-full w-full object-cover ${
                         r.is_open ? '' : 'grayscale opacity-75'
                       }`}
                     />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-black/20" />
+                    <div className="photo-bottom-scrim" />
                     <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2">
                       <span
                         className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider shadow-xs ${

@@ -1113,7 +1113,7 @@ export default function App() {
                     type="submit"
                     disabled={sending || !input.trim()}
                     aria-label="Send message"
-                    className="h-11 px-4 rounded-full bg-[#FF5A1F] hover:bg-[#E04610] text-white font-bold text-xs inline-flex items-center gap-1.5 shadow-sm shadow-[#FF5A1F]/25 transition disabled:opacity-50 cursor-pointer shrink-0"
+                    className="btn-orange h-11 px-4 rounded-full bg-[#FF5A1F] hover:bg-[#E04610] text-white font-bold text-xs inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer shrink-0"
                   >
                     <Send className="h-4 w-4" />
                     <span className="hidden sm:inline">Send</span>

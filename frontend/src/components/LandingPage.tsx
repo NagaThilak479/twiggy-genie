@@ -267,7 +267,7 @@ export const LandingPage: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={onStartOrdering}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#FF5A1F] hover:bg-[#E04610] text-white px-3.5 sm:px-4 py-2 text-xs font-bold shadow-sm shadow-[#FF5A1F]/25 transition cursor-pointer"
+                className="btn-orange inline-flex items-center gap-1.5 rounded-full bg-[#FF5A1F] hover:bg-[#E04610] text-white px-3.5 sm:px-4 py-2 text-xs font-bold cursor-pointer"
               >
                 Open App
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -284,7 +284,7 @@ export const LandingPage: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={onStartOrdering}
-                  className="inline-flex items-center gap-1 rounded-full bg-[#FF5A1F] hover:bg-[#E04610] text-white px-3 sm:px-4 py-2 text-xs font-bold shadow-sm shadow-[#FF5A1F]/25 transition cursor-pointer whitespace-nowrap"
+                  className="btn-orange inline-flex items-center gap-1 rounded-full bg-[#FF5A1F] hover:bg-[#E04610] text-white px-3 sm:px-4 py-2 text-xs font-bold cursor-pointer whitespace-nowrap"
                 >
                   Start Ordering
                 </button>
@@ -325,7 +325,7 @@ export const LandingPage: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={onStartOrdering}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full bg-[#FF5A1F] hover:bg-[#E04610] text-white px-7 py-3.5 text-sm font-bold tracking-tight shadow-lg shadow-[#FF5A1F]/25 transition cursor-pointer"
+                className="btn-orange w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full bg-[#FF5A1F] hover:bg-[#E04610] text-white px-7 py-3.5 text-sm font-bold tracking-tight cursor-pointer"
               >
                 Start Ordering
                 <ArrowRight className="h-4 w-4" />
@@ -377,7 +377,7 @@ export const LandingPage: React.FC<Props> = ({
         <section id="cities" className="bg-[#FFFBF5] pt-14 sm:pt-16 pb-10 border-b border-[#ECE4D8]">
           <div className="max-w-6xl mx-auto px-4 sm:px-6">
             <div className="flex flex-wrap items-end justify-between gap-4 mb-7">
-              <div>
+              <div className="heading-glow">
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.18em] text-[#FF5A1F]">
                   <MapPin className="h-3.5 w-3.5" /> Delivering Across India
                 </span>
@@ -401,24 +401,24 @@ export const LandingPage: React.FC<Props> = ({
                   key={city.name}
                   type="button"
                   onClick={() => onExploreRestaurants(undefined, city.name)}
-                  className="group relative overflow-hidden rounded-2xl border border-[#ECE4D8] bg-[#14151A] text-left aspect-[4/5] shadow-sm hover:-translate-y-1 hover:shadow-xl hover:border-[#FF5A1F]/70 transition-all duration-300 cursor-pointer"
+                  className="card-elevated group relative overflow-hidden rounded-2xl border border-[#ECE4D8] bg-white text-left aspect-[4/5] hover:border-[#FF5A1F]/70 cursor-pointer"
                 >
                   <img
                     src={city.image}
                     alt={`${city.name} featured food`}
                     loading="lazy"
-                    className="h-full w-full object-cover opacity-80 group-hover:scale-110 group-hover:opacity-90 transition-transform duration-500"
+                    className="photo-zoom h-full w-full object-cover"
                   />
-                  <div className={`absolute inset-0 bg-gradient-to-t ${city.accent} via-black/35 to-transparent`} />
+                  <div className="photo-bottom-scrim" />
                   <div className="absolute inset-x-0 bottom-0 p-3.5">
-                    <span className="inline-block whitespace-nowrap rounded-full bg-white/15 backdrop-blur-sm border border-white/20 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white/95 mb-1.5">
+                    <span className="inline-block whitespace-nowrap rounded-full bg-white/20 backdrop-blur-sm border border-white/30 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white mb-1.5">
                       {city.pill}
                     </span>
                     <div className="font-display font-extrabold text-base text-white tracking-tight leading-tight flex items-center justify-between gap-1">
                       <span>{city.name}</span>
                       <ArrowRight className="h-3.5 w-3.5 text-[#FF8A5C] opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all shrink-0" />
                     </div>
-                    <p className="text-[10px] text-white/75 mt-1 leading-snug line-clamp-2">
+                    <p className="text-[10px] text-white/90 mt-1 leading-snug line-clamp-2">
                       {city.tagline}
                     </p>
                   </div>
@@ -428,11 +428,11 @@ export const LandingPage: React.FC<Props> = ({
           </div>
         </section>
 
-        {/* 3. How It Works — Light Cream & White */}
-        <section id="how-it-works" className="bg-[#FFFBF5] text-[#14151A] border-b border-[#ECE4D8] py-16 sm:py-20">
+        {/* 3. How It Works — Alternating Warm Peach Tint */}
+        <section id="how-it-works" className="bg-[#FFF4EA] text-[#14151A] border-b border-[#ECE4D8] py-16 sm:py-20">
           <div className="max-w-6xl mx-auto px-4 sm:px-6">
-            <div className="text-center max-w-2xl mx-auto">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFF2EC] border border-[#FFD5C2] px-3 py-1 text-[11px] font-bold uppercase tracking-[0.18em] text-[#E04610]">
+            <div className="heading-glow text-center max-w-2xl mx-auto">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white border border-[#FFD5C2] px-3 py-1 text-[11px] font-bold uppercase tracking-[0.18em] text-[#E04610]">
                 How It Works
               </span>
               <h2 className="font-display text-2xl sm:text-4xl font-extrabold tracking-tight text-[#14151A] mt-3">
@@ -444,7 +444,7 @@ export const LandingPage: React.FC<Props> = ({
               {HOW_IT_WORKS.map(({ step, icon: Icon, title, body }) => (
                 <div
                   key={step}
-                  className="animate-card-enter rounded-3xl bg-white border border-[#ECE4D8] hover:border-[#FF5A1F]/50 p-7 flex flex-col gap-5 transition-colors shadow-xs"
+                  className="card-elevated animate-card-enter rounded-3xl bg-white border border-[#ECE4D8] hover:border-[#FF5A1F]/50 p-7 flex flex-col gap-5"
                 >
                   <div className="flex items-center justify-between">
                     <div className="h-12 w-12 rounded-2xl bg-[#FF5A1F] text-white flex items-center justify-center shadow-sm shadow-[#FF5A1F]/25">
@@ -468,7 +468,7 @@ export const LandingPage: React.FC<Props> = ({
         <section id="categories" className="py-16 sm:py-20 bg-[#FFFBF5]">
           <div className="max-w-6xl mx-auto px-4 sm:px-6">
             <div className="flex flex-wrap items-end justify-between gap-4">
-              <div>
+              <div className="heading-glow">
                 <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#FF5A1F]">
                   Popular Categories
                 </span>
@@ -492,21 +492,21 @@ export const LandingPage: React.FC<Props> = ({
                   key={cat.name}
                   type="button"
                   onClick={() => onExploreRestaurants(cat.name)}
-                  className="group relative overflow-hidden rounded-2xl border border-[#ECE4D8] bg-[#14151A] text-left aspect-[4/3] shadow-sm hover:-translate-y-1 hover:shadow-xl hover:border-[#FF5A1F]/70 transition-all duration-300 cursor-pointer"
+                  className="card-elevated group relative overflow-hidden rounded-2xl border border-[#ECE4D8] bg-white text-left aspect-[4/3] hover:border-[#FF5A1F]/70 cursor-pointer"
                 >
                   <img
                     src={getCategoryImage(cat.name)}
                     alt={`${cat.name} dishes`}
                     loading="lazy"
-                    className="h-full w-full object-cover opacity-85 group-hover:scale-110 group-hover:opacity-95 transition-transform duration-500"
+                    className="photo-zoom h-full w-full object-cover"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#14151A]/95 via-[#14151A]/40 to-transparent" />
+                  <div className="photo-bottom-scrim" />
                   <div className="absolute inset-x-0 bottom-0 p-4">
                     <div className="font-display font-extrabold text-base sm:text-lg text-white tracking-tight flex items-center justify-between gap-2 leading-tight">
                       <span>{cat.name}</span>
                       <ArrowRight className="h-4 w-4 text-[#FF8A5C] opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all shrink-0" />
                     </div>
-                    <div className="text-[11px] text-white/80 mt-0.5 line-clamp-1">{cat.desc}</div>
+                    <div className="text-[11px] text-white/90 mt-0.5 line-clamp-1">{cat.desc}</div>
                   </div>
                 </button>
               ))}
@@ -515,10 +515,10 @@ export const LandingPage: React.FC<Props> = ({
         </section>
 
         {/* 6. Featured Restaurants */}
-        <section id="featured" className="py-16 sm:py-20 bg-white border-y border-[#ECE4D8]">
+        <section id="featured" className="py-16 sm:py-20 bg-[#FFF4EA] border-y border-[#ECE4D8]">
           <div className="max-w-6xl mx-auto px-4 sm:px-6">
             <div className="flex flex-wrap items-end justify-between gap-4">
-              <div>
+              <div className="heading-glow">
                 <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#FF5A1F]">
                   Featured Restaurants
                 </span>
@@ -542,16 +542,16 @@ export const LandingPage: React.FC<Props> = ({
                   key={r.id}
                   type="button"
                   onClick={() => onExploreRestaurants(r.cuisine, r.city)}
-                  className="animate-card-enter group text-left rounded-3xl overflow-hidden border border-[#ECE4D8] bg-white hover:border-[#FF5A1F]/60 hover:-translate-y-0.5 hover:shadow-xl transition-all duration-300 flex flex-col cursor-pointer"
+                  className="card-elevated animate-card-enter group text-left rounded-3xl overflow-hidden border border-[#ECE4D8] bg-white hover:border-[#FF5A1F]/60 flex flex-col cursor-pointer"
                 >
-                  <div className="relative h-40 w-full overflow-hidden bg-[#14151A]">
+                  <div className="relative h-40 w-full overflow-hidden bg-white">
                     <img
                       src={getRestaurantCoverImage(r.cuisine, `${r.id}-${idx}`)}
                       alt={`${r.name} — ${r.cuisine}`}
                       loading="lazy"
-                      className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-500"
+                      className="photo-zoom h-full w-full object-cover"
                     />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-black/20" />
+                    <div className="photo-bottom-scrim" />
                     <div className="absolute top-3 left-3">
                       <span className="inline-flex items-center gap-1 rounded-full bg-white/95 text-[#14151A] border border-[#ECE4D8] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider shadow-xs">
                         <span className="h-1.5 w-1.5 rounded-full bg-[#FF5A1F]" />
@@ -595,7 +595,7 @@ export const LandingPage: React.FC<Props> = ({
         {/* 7. Dietary Safety & AI Ordering Features — Light Cream & White */}
         <section id="safety" className="py-16 sm:py-20 bg-[#FFFBF5] text-[#14151A] border-t border-[#ECE4D8]">
           <div className="max-w-6xl mx-auto px-4 sm:px-6">
-            <div className="max-w-2xl">
+            <div className="heading-glow max-w-2xl">
               <span className="inline-flex items-center rounded-full bg-[#FFF2EC] border border-[#FFD5C2] px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-[#E04610]">
                 Dietary Safety &amp; AI Guardrails
               </span>
@@ -612,7 +612,7 @@ export const LandingPage: React.FC<Props> = ({
               {SAFETY_FEATURES.map(({ icon: Icon, title, desc }) => (
                 <div
                   key={title}
-                  className="rounded-2xl bg-white border border-[#ECE4D8] p-5 flex items-start gap-4 shadow-2xs"
+                  className="card-elevated rounded-2xl bg-white border border-[#ECE4D8] p-5 flex items-start gap-4"
                 >
                   <div className="h-10 w-10 rounded-xl bg-[#FFF2EC] border border-[#FFD5C2] flex items-center justify-center shrink-0">
                     <Icon className="h-5 w-5 text-[#FF5A1F]" />
@@ -629,7 +629,7 @@ export const LandingPage: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={onStartOrdering}
-                className="inline-flex items-center gap-2 rounded-full bg-[#FF5A1F] hover:bg-[#E04610] text-white px-6 py-3 text-sm font-bold shadow-md shadow-[#FF5A1F]/25 transition cursor-pointer"
+                className="btn-orange inline-flex items-center gap-2 rounded-full bg-[#FF5A1F] hover:bg-[#E04610] text-white px-6 py-3 text-sm font-bold cursor-pointer"
               >
                 Start Ordering with Genie
                 <ArrowRight className="h-4 w-4" />

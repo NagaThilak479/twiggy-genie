@@ -94,43 +94,97 @@ body,
   will-change: transform;
 }
 
-@keyframes introLeafUnroll {
+@keyframes burgerLayerDrop {
   0% {
-    clip-path: inset(0 100% 0 0);
-    opacity: 0.3;
-    transform: scale(0.95);
+    opacity: 0;
+    transform: translateY(-130px) scale(1.04, 0.96);
+  }
+  58% {
+    opacity: 1;
+    transform: translateY(4px) scale(1.08, 0.86);
+  }
+  78% {
+    opacity: 1;
+    transform: translateY(-5px) scale(0.96, 1.05);
   }
   100% {
-    clip-path: inset(0 0% 0 0);
     opacity: 1;
+    transform: translateY(0) scale(1, 1);
+  }
+}
+
+.burger-layer {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  will-change: transform, opacity;
+  animation: burgerLayerDrop 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes burgerShadowIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  100% {
+    opacity: 0.1;
     transform: scale(1);
   }
 }
 
-.intro-leaf-unroll {
-  animation: introLeafUnroll 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+.burger-shadow {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  will-change: transform, opacity;
+  animation: burgerShadowIn 0.38s ease-out 0.1s forwards;
 }
 
-@keyframes introDishPop {
-  0% {
+@keyframes burgerBrandReveal {
+  from {
     opacity: 0;
-    transform: translateY(-10px) scale(0.7);
+    transform: translateY(10px) scale(0.96);
   }
-  70% {
-    opacity: 1;
-    transform: translateY(2px) scale(1.06);
-  }
-  100% {
+  to {
     opacity: 1;
     transform: translateY(0) scale(1);
   }
 }
 
-.intro-dish {
+.burger-brand-reveal {
   opacity: 0;
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: introDishPop 0.38s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+  will-change: transform, opacity;
+  animation: burgerBrandReveal 0.36s cubic-bezier(0.22, 1, 0.36, 1) 0.3s forwards;
+}
+
+@keyframes burgerStackOutro {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.76);
+  }
+}
+
+.burger-stack-outro {
+  will-change: transform, opacity;
+  animation: burgerStackOutro 0.32s cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+@keyframes burgerIntroExit {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.burger-intro-exit {
+  will-change: opacity;
+  animation: burgerIntroExit 0.32s ease-out forwards;
 }
 
 @keyframes cityMarquee {
@@ -187,14 +241,16 @@ body,
   .animate-float,
   .animate-fade-up,
   .typing-dot,
-  .intro-leaf-unroll,
-  .intro-dish,
+  .burger-layer,
+  .burger-shadow,
+  .burger-brand-reveal,
+  .burger-stack-outro,
+  .burger-intro-exit,
   .animate-city-marquee,
   .animate-card-enter,
   .animate-cart-pop {
     animation: none !important;
     opacity: 1 !important;
-    clip-path: none !important;
     transform: none !important;
   }
 }

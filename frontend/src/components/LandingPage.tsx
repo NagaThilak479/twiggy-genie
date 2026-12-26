@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { FloatingFoodHero, type FloatingImage } from '@/components/ui/hero-section-7';
 import { DishOrbitCarousel, type Dish as OrbitDish } from '@/components/ui/dish-orbit-carousel';
+import { BurgerStackIntro } from '@/components/BurgerStackIntro';
 import { getCategoryImage, getRestaurantCoverImage } from '@/lib/cuisineImages';
 import { api } from '@/services/api';
 import type { Restaurant, UserProfile } from '@/types';
@@ -305,6 +306,7 @@ export const LandingPage: React.FC<Props> = ({
 
   return (
     <div className="min-h-screen overflow-x-hidden bg-[#FFFBF5] text-[#14151A] flex flex-col">
+      <BurgerStackIntro />
       {/* Navigation Bar — Warm Cream & Coral Orange */}
       <header className="sticky top-0 z-40 bg-[#FFFBF5]/92 backdrop-blur-md border-b border-[#ECE4D8]">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-4">

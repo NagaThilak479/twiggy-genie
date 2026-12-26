@@ -132,17 +132,30 @@ def normalize_allergen(name: str) -> str:
     return key
 
 
+MAX_ALLERGENS = 32
+MAX_ALLERGEN_LEN = 64
+MAX_EXCLUSIONS = 20
+MAX_EXCLUSION_LEN = 40
+
+
 def normalize_allergens(allergens: Optional[Iterable[str]]) -> List[str]:
     if not allergens:
         return []
-    seen: list[str] = []
+    seen_set: set[str] = set()
+    out: List[str] = []
     for a in allergens:
         if not a:
             continue
-        norm = normalize_allergen(str(a))
-        if norm and norm not in seen:
-            seen.append(norm)
-    return seen
+        raw = str(a).strip()
+        if not raw or len(raw) > MAX_ALLERGEN_LEN:
+            continue
+        norm = normalize_allergen(raw)
+        if norm and norm not in seen_set:
+            seen_set.add(norm)
+            out.append(norm)
+            if len(out) >= MAX_ALLERGENS:
+                break
+    return out
 
 
 def check_diet_compatibility(
@@ -460,18 +473,43 @@ def extract_exclusions(text: Optional[str]) -> List[str]:
     return raw_chunks
 
 
+def normalize_exclusions(excluded_terms: Optional[Iterable[str]]) -> List[str]:
+    """Deduplicate and cap exclusion terms and length to prevent regex DoS / bloat."""
+    if not excluded_terms:
+        return []
+    seen: set[str] = set()
+    out: List[str] = []
+    for raw_term in excluded_terms:
+        term = str(raw_term or "").strip().lower()
+        if not term or len(term) > MAX_EXCLUSION_LEN:
+            continue
+        if term not in seen:
+            seen.add(term)
+            out.append(term)
+            if len(out) >= MAX_EXCLUSIONS:
+                break
+    return out
+
+
+def compile_exclusion_patterns(
+    excluded_terms: Optional[Iterable[str]],
+) -> List[Tuple[str, re.Pattern[str]]]:
+    """Pre-compile exclusion word-boundary regexes once per request."""
+    terms = normalize_exclusions(excluded_terms)
+    return [(term, re.compile(rf"\b{re.escape(term)}s?\b")) for term in terms]
+
+
 def check_dish_exclusions(
     dish_name: str,
     excluded_terms: Optional[Iterable[str]],
+    compiled_patterns: Optional[List[Tuple[str, re.Pattern[str]]]] = None,
 ) -> Tuple[bool, Optional[str]]:
     """Return (allowed, reason) checking a dish name against general excluded terms."""
-    if not excluded_terms:
+    patterns = compiled_patterns if compiled_patterns is not None else compile_exclusion_patterns(excluded_terms)
+    if not patterns:
         return True, None
     name_low = (dish_name or "").lower()
-    for raw_term in excluded_terms:
-        term = str(raw_term or "").strip().lower()
-        if not term:
-            continue
-        if re.search(rf"\b{re.escape(term)}s?\b", name_low):
+    for term, pat in patterns:
+        if pat.search(name_low):
             return False, f"Dish '{dish_name}' contains excluded term '{term}'."
     return True, None

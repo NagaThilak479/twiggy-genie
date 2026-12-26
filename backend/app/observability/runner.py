@@ -158,60 +158,71 @@ def start_evaluation_run(
     custom_profile: Optional[Dict[str, Any]] = None,
 ) -> MonitoringRun:
     """Start a serialized background evaluation run owned by owner_user_id."""
+    if requested_model and "\x00" in requested_model:
+        raise ValueError("Model name cannot contain null characters.")
+    if group_name and "\x00" in group_name:
+        raise ValueError("Group name cannot contain null characters.")
+
     if not _EVAL_LOCK.acquire(blocking=False):
         raise RuntimeError("evaluation_already_running")
 
-    all_intents = load_dataset_intents()
-    by_id = {int(i["id"]): i for i in all_intents}
-    selected: List[Dict[str, Any]] = []
+    run_id: Optional[str] = None
+    thread_started = False
+    try:
+        all_intents = load_dataset_intents()
+        by_id = {int(i["id"]): i for i in all_intents}
+        selected: List[Dict[str, Any]] = []
 
-    if mode == "single":
-        if custom_prompt and custom_prompt.strip():
-            selected = [{
-                "id": 0,
-                "profile": custom_profile or {"diet": "veg", "allergens": [], "city": "Chennai", "budget": 500},
-                "text": custom_prompt.strip(),
-                "expect": {"confirm_before_order": True},
-                "is_custom": True,
-            }]
-        elif intent_id is not None and intent_id in by_id:
-            selected = [by_id[intent_id]]
+        if mode == "single":
+            if custom_prompt and custom_prompt.strip():
+                selected = [{
+                    "id": 0,
+                    "profile": custom_profile or {"diet": "veg", "allergens": [], "city": "Chennai", "budget": 500},
+                    "text": custom_prompt.strip(),
+                    "expect": {"confirm_before_order": True},
+                    "is_custom": True,
+                }]
+            elif intent_id is not None and intent_id in by_id:
+                selected = [by_id[intent_id]]
+            else:
+                raise ValueError("Invalid single test selection.")
+        elif mode == "group":
+            grp = EVAL_GROUPS.get(group_name or "")
+            if not grp:
+                raise ValueError(f"Unknown test group '{group_name}'.")
+            selected = [by_id[i] for i in grp["intent_ids"] if i in by_id]
+        elif mode == "full":
+            selected = list(all_intents)
         else:
-            _EVAL_LOCK.release()
-            raise ValueError("Invalid single test selection.")
-    elif mode == "group":
-        grp = EVAL_GROUPS.get(group_name or "")
-        if not grp:
-            _EVAL_LOCK.release()
-            raise ValueError(f"Unknown test group '{group_name}'.")
-        selected = [by_id[i] for i in grp["intent_ids"] if i in by_id]
-    elif mode == "full":
-        selected = list(all_intents)
-    else:
+            raise ValueError(f"Unsupported mode '{mode}'.")
+
+        run_id = f"run_{uuid.uuid4().hex[:12]}"
+        cancel_evt = threading.Event()
+        with _CANCEL_LOCK:
+            _CANCEL_FLAGS[run_id] = cancel_evt
+
+        with SessionLocal() as db:
+            run_row = MonitoringRun(
+                id=run_id,
+                owner_user_id=owner_user_id,
+                mode=mode,
+                group_name=group_name,
+                requested_provider=requested_provider,
+                requested_model=requested_model,
+                status="RUNNING",
+                total_tests=len(selected),
+                completed_tests=0,
+                summary_json={"results": [], "metrics": _compute_metrics([], {})},
+            )
+            db.add(run_row)
+            db.commit()
+            db.refresh(run_row)
+    except Exception:
+        if run_id is not None:
+            with _CANCEL_LOCK:
+                _CANCEL_FLAGS.pop(run_id, None)
         _EVAL_LOCK.release()
-        raise ValueError(f"Unsupported mode '{mode}'.")
-
-    run_id = f"run_{uuid.uuid4().hex[:12]}"
-    cancel_evt = threading.Event()
-    with _CANCEL_LOCK:
-        _CANCEL_FLAGS[run_id] = cancel_evt
-
-    with SessionLocal() as db:
-        run_row = MonitoringRun(
-            id=run_id,
-            owner_user_id=owner_user_id,
-            mode=mode,
-            group_name=group_name,
-            requested_provider=requested_provider,
-            requested_model=requested_model,
-            status="RUNNING",
-            total_tests=len(selected),
-            completed_tests=0,
-            summary_json={"results": [], "metrics": _compute_metrics([], {})},
-        )
-        db.add(run_row)
-        db.commit()
-        db.refresh(run_row)
+        raise
 
     def _worker() -> None:
         tok_run = current_run_id.set(run_id)
@@ -413,7 +424,15 @@ def start_evaluation_run(
                 _CANCEL_FLAGS.pop(run_id, None)
             _EVAL_LOCK.release()
 
-    threading.Thread(target=_worker, daemon=True, name=f"twiggy-eval-{run_id}").start()
+    try:
+        threading.Thread(target=_worker, daemon=True, name=f"twiggy-eval-{run_id}").start()
+        thread_started = True
+    except Exception:
+        if not thread_started:
+            with _CANCEL_LOCK:
+                _CANCEL_FLAGS.pop(run_id, None)
+            _EVAL_LOCK.release()
+        raise
     return run_row
 
 

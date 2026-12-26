@@ -23,6 +23,7 @@ from app.guardrails.safety import (
     check_diet_compatibility,
     check_dish_exclusions,
     check_dish_safety,
+    compile_exclusion_patterns,
     detect_prompt_injection,
     normalize_allergens,
     normalize_diet,
@@ -246,6 +247,7 @@ def search_restaurants(
         effective_diet = "veg"
 
     effective_allergens = user.allergens if respect_user_profile else []
+    compiled_exclusions = compile_exclusion_patterns(exclude_terms) if exclude_terms else []
 
     results: List[RestaurantOut] = []
     for r in restaurants:
@@ -283,8 +285,8 @@ def search_restaurants(
                 eta_d = estimate_eta(r.lat, r.lng, u_lat, u_lng, prep_minutes=d.prep_minutes)
                 if eta_d.eta_minutes > max_eta_minutes:
                     continue
-            if exclude_terms:
-                ex_ok, _ = check_dish_exclusions(d.name, exclude_terms)
+            if compiled_exclusions:
+                ex_ok, _ = check_dish_exclusions(d.name, None, compiled_patterns=compiled_exclusions)
                 if not ex_ok:
                     continue
             if q_lower and not rest_text_match and q_lower not in d.name.lower():
@@ -293,7 +295,7 @@ def search_restaurants(
 
         if q_lower and not rest_text_match and not matching_dishes:
             continue
-        if (veg_only or jain_only or max_price is not None or min_spice is not None or max_spice is not None or max_eta_minutes is not None or exclude_terms) and not matching_dishes:
+        if (veg_only or jain_only or max_price is not None or min_spice is not None or max_spice is not None or max_eta_minutes is not None or compiled_exclusions) and not matching_dishes:
             continue
         if respect_user_profile and not matching_dishes and r.dishes:
             continue
@@ -367,6 +369,7 @@ def get_menu(
         )
 
     q_lower = query.strip().lower() if query else None
+    compiled_exclusions = compile_exclusion_patterns(exclude_terms) if exclude_terms else []
     dishes_out: List[DishOut] = []
     eligible_count = 0
     for d in sorted(r.dishes, key=lambda x: (-x.rating, x.price)):

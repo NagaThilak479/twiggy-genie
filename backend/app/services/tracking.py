@@ -465,6 +465,21 @@ def record_location_update(
     return event_payload
 
 
+def has_live_gps_courier(db: Session, order: Order) -> bool:
+    """Return True if an order has a real (non-demo) assigned courier or LIVE_GPS telemetry."""
+    if order.delivery_partner_id and order.delivery_partner_id != DEMO_PARTNER_ID:
+        return True
+    live_row = db.scalar(
+        select(DeliveryLocation.id)
+        .where(
+            DeliveryLocation.order_id == order.id,
+            DeliveryLocation.source == SOURCE_LIVE_GPS,
+        )
+        .limit(1)
+    )
+    return live_row is not None
+
+
 def step_demo_courier(db: Session, order: Order) -> Dict[str, Any]:
     """Advance the explicitly labelled DEMO SIMULATION courier one step along the route."""
     if order.status == "CANCELLED":
@@ -472,6 +487,9 @@ def step_demo_courier(db: Session, order: Order) -> Dict[str, Any]:
     if order.status == "DELIVERED":
         stop_demo_simulation(order.id)
         raise ValueError("Order is already delivered. Simulation stopped.")
+    if has_live_gps_courier(db, order):
+        stop_demo_simulation(order.id)
+        raise ValueError("Cannot run demo simulation on an order with a live GPS courier.")
 
     restaurant = db.get(Restaurant, order.restaurant_id)
     user = db.get(User, order.user_id)

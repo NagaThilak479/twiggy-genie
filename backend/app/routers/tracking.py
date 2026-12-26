@@ -212,6 +212,8 @@ def control_demo_tracking(
             }
 
         if payload.action == "step":
+            if tracking.has_live_gps_courier(db, order):
+                raise ValueError("Cannot run demo simulation on an order with a live GPS courier.")
             event = tracking.step_demo_courier(db, order)
             return {
                 "ok": True,
@@ -224,6 +226,8 @@ def control_demo_tracking(
         # action == "start"
         if order.status in {"CANCELLED", "DELIVERED"}:
             raise ValueError(f"Cannot start demo delivery for order in status {order.status}.")
+        if tracking.has_live_gps_courier(db, order):
+            raise ValueError("Cannot start demo simulation on an order with a live GPS courier.")
         started = tracking.start_demo_simulation(order.id, step_seconds=payload.step_seconds)
         return {
             "ok": True,

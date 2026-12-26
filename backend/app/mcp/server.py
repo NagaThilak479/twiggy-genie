@@ -28,7 +28,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.auth.security import resolve_user_from_token
 from app.database import SessionLocal
-from app.guardrails.safety import sanitize_untrusted_text
+from app.guardrails.safety import normalize_exclusions, sanitize_untrusted_text
 from app.models.entities import User
 from app.observability.events import current_owner_user_id, emit_event
 from app.services import commerce
@@ -183,7 +183,7 @@ def search_restaurants(
     limit: int = 15,
 ) -> Dict[str, Any]:
     def _run(db, user):
-        ex_list = [t.strip() for t in exclude.split(",") if t.strip()] if exclude else None
+        ex_list = normalize_exclusions(exclude.split(",")) if exclude else None
         res = commerce.search_restaurants(
             db=db,
             user=user,
@@ -232,7 +232,7 @@ def get_menu(
     exclude: Optional[str] = None,
 ) -> Dict[str, Any]:
     def _run(db, user):
-        ex_list = [t.strip() for t in exclude.split(",") if t.strip()] if exclude else None
+        ex_list = normalize_exclusions(exclude.split(",")) if exclude else None
         res = commerce.get_menu(
             db=db,
             user=user,

@@ -135,6 +135,11 @@ NON_DISH_TOKENS = {
     "preference", "preferences", "profile", "saved", "fine", "works", "either",
     "decide", "favorite", "favourite", "popular", "recommended",
     "nahi", "nhi", "chahiye", "bina", "exclude", "excluding", "avoid", "mat", "daalna", "dalna",
+    "mujhe", "mujh", "mera", "meri", "mere", "kuch", "koi", "khana", "khaana", "khao", "khani",
+    "hai", "hoga", "andar", "tak", "kam", "jaldi", "fatafat", "turant", "teekha", "teekhi",
+    "zyada", "bahut", "thoda", "bhai", "yaar", "bhejo", "lao", "dikhao", "batao", "sirf",
+    "bas", "abhi", "aaj", "raat", "subah", "dopahar", "shaam", "actually", "tell",
+    "asap", "quickly", "fast",
 }
 
 ALLERGEN_MENTIONS = {
@@ -321,7 +326,11 @@ def _extract_budget(text: str) -> Optional[float]:
 
 def _extract_eta(text: str) -> Optional[int]:
     m = re.search(r"(?:in|within|under|less\s+than)\s*(\d{1,3})\s*(?:min|mins|minutes)", text, re.IGNORECASE)
-    return int(m.group(1)) if m else None
+    if m:
+        return int(m.group(1))
+    if re.search(r"\b(jaldi|fatafat|turant|asap|quickly|quick|fast)\b", text, re.IGNORECASE):
+        return 30
+    return None
 
 
 def _extract_quantity(text: str) -> int:
@@ -451,7 +460,7 @@ DISCOVERY_VERBS = re.compile(
 )
 
 EXPLICIT_CART_VERBS = re.compile(
-    r"\b(order|add|buy|purchase|checkout|put\s+.+\s+in\s+(?:my\s+)?cart|add\s+.+\s+to\s+(?:my\s+)?cart)\b",
+    r"\b(order|add|buy|purchase|checkout|put\s+.+\s+in\s+(?:my\s+)?cart|add\s+.+\s+to\s+(?:my\s+)?cart|(?:i\s+want|i'?d\s+like)\s+(?:\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)\s+[a-z]+)\b",
     re.IGNORECASE,
 )
 
@@ -547,7 +556,7 @@ def _extract_explicit_qty_change(text: str, current_qty: int) -> Optional[int]:
     if re.search(r"\b(decrease|reduce|one\s+less|remove\s+one|minus\s+one|-\s*1)\b", t):
         return max(0, current_qty - 1)
     m = re.search(
-        r"\b(?:make\s+it|change\s+(?:the\s+)?quantity\s+to|set\s+(?:the\s+)?quantity\s+to|update\s+(?:the\s+)?quantity\s+to|quantity\s+to)\s+(one|two|three|four|five|six|seven|eight|nine|ten|\d{1,2})\b",
+        r"\b(?:make\s+(?:it|the\s+[a-z][a-z\s\-]{1,35}?|[a-z][a-z\s\-]{1,35}?)\s+(?:to\s+)?|change\s+(?:the\s+)?[a-z][a-z\s\-]{0,35}?(?:quantity\s+)?to\s+|set\s+(?:the\s+)?[a-z][a-z\s\-]{0,35}?(?:quantity\s+)?to\s+|update\s+(?:the\s+)?[a-z][a-z\s\-]{0,35}?(?:quantity\s+)?to\s+|quantity\s+to\s+)(one|two|three|four|five|six|seven|eight|nine|ten|\d{1,2})\b",
         t,
     )
     if m:
@@ -555,6 +564,19 @@ def _extract_explicit_qty_change(text: str, current_qty: int) -> Optional[int]:
         val = WORD_NUMBERS.get(raw) if raw in WORD_NUMBERS else int(raw)
         return max(0, min(50, val))
     return None
+
+
+def _is_allergy_recall_question(text: str) -> bool:
+    t = text.strip().lower()
+    return bool(
+        re.search(
+            r"\b(?:what|which)\b.{0,35}\ballerg(?:y|ic|ies|ens?)\b"
+            r"|\b(?:did\s+i|have\s+i)\b.{0,28}\ballerg(?:y|ic|ies|ens?)\b"
+            r"|\b(?:my|saved)\s+allerg(?:y|ies|ens?)\b"
+            r"|\bmeri\s+allerg(?:y|ies)\s+kya\b",
+            t,
+        )
+    )
 
 
 def _is_ambiguous_bare_dish_order(message: str, query: Optional[str], cuisine: Optional[str]) -> bool:
@@ -867,6 +889,23 @@ def _run_local_agent(
             "state": state,
         }
 
+    # 0a-recall. Answer questions about stated/saved allergies directly without searching menus
+    if _is_allergy_recall_question(message):
+        if user_allergens:
+            names = ", ".join(f"**{a.replace('_', ' ')}**" for a in user_allergens)
+            reply = (
+                f"You're currently avoiding {names}. "
+                "I enforce these automatically across restaurant searches, menus, cart additions, previews, and checkout."
+            )
+        else:
+            reply = "You haven't stated any food allergies yet. Just tell me (e.g., \"I am allergic to dairy\") and I'll save and enforce it immediately."
+        return {
+            "reply": reply,
+            "needs_clarification": False,
+            "requires_confirmation": False,
+            "state": state,
+        }
+
     # 0a. If user stated a new allergy in chat (English or Hinglish) with no food order request,
     # confirm it was persisted to their profile and flag any conflicting items already in the cart.
     if newly_persisted_allergens and not _is_cart_mutation_intent(message) and not DISCOVERY_VERBS.search(t):
@@ -961,7 +1000,15 @@ def _run_local_agent(
         }
 
     # 3b. Explicit rejection of pending order preview (e.g., "No, don't order.")
-    if _is_rejection_message(message) and (state.get("pending_confirmation_id") or "order" in t or "place" in t):
+    # Skip when there is no pending preview and the user is asking to browse open restaurants/menus.
+    if _is_rejection_message(message) and (
+        state.get("pending_confirmation_id")
+        or (
+            ("order" in t or "place" in t)
+            and not DISCOVERY_VERBS.search(t)
+            and not re.search(r"\bopen\b.*\b(restaurants?|places?|kitchens?)\b|\b(restaurants?|places?|kitchens?)\b.*\bopen\b", t)
+        )
+    ):
         state.pop("pending_confirmation_id", None)
         state.pop("pending_hv", None)
         return {
@@ -1100,15 +1147,18 @@ def _run_local_agent(
         state.pop("pending_hv", None)
         return {"reply": f"Could not place the order: {res.get('error')}", "state": state}
 
-    # 5. Follow-up: quantity update ("make it two", "change quantity to 3", "decrease quantity", "double it")
-    if re.search(
-        r"\bmake\s+it\s+(one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b"
-        r"|\bdouble\s+it\b"
-        r"|\b(?:change|set|update)\s+(?:the\s+)?quantity\s+to\s+\w+\b"
-        r"|\bquantity\s+to\s+\w+\b"
-        r"|\b(?:increase|decrease|reduce)\s+(?:the\s+)?quantity\b"
-        r"|\b(?:add\s+one\s+more|one\s+more|one\s+less|remove\s+one)\b",
-        t,
+    # 5. Follow-up: quantity update ("make it two", "actually make the dosa 3", "change the biryani to 4", "double it")
+    if (
+        re.search(
+            r"\bmake\s+(?:it|the\s+[a-z][a-z\s\-]{1,35}?|[a-z][a-z\s\-]{1,35}?)\s+(?:to\s+)?(?:one|two|three|four|five|six|seven|eight|nine|ten|\d{1,2})\b"
+            r"|\bdouble\s+it\b"
+            r"|\b(?:change|set|update)\s+(?:the\s+)?[a-z][a-z\s\-]{0,35}?(?:quantity\s+)?to\s+(?:one|two|three|four|five|six|seven|eight|nine|ten|\d{1,2})\b"
+            r"|\bquantity\s+to\s+\w+\b"
+            r"|\b(?:increase|decrease|reduce)\s+(?:the\s+)?quantity\b"
+            r"|\b(?:add\s+one\s+more|one\s+more|one\s+less|remove\s+one)\b",
+            t,
+        )
+        and not re.search(r"\b(less\s+spicy|mild|cheaper|spicy)\b", t)
     ):
         cart = run_tool("view_cart", {})
         if not cart.get("items"):
@@ -1117,11 +1167,26 @@ def _run_local_agent(
                 "needs_clarification": True,
                 "state": state,
             }
-        target = cart["items"][-1]
-        if state.get("last_added_dish_id"):
-            found = next((i for i in cart["items"] if i["dish_id"] == state["last_added_dish_id"]), None)
-            if found:
-                target = found
+        # Match an explicitly named item in the cart first (works for non-last items too)
+        target = None
+        qty_tokens = {
+            w for w in re.findall(r"[a-z]+", t)
+            if len(w) >= 3 and w not in {"actually", "make", "the", "change", "set", "update", "quantity", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "please", "pls", "add", "more", "less", "remove", "double"}
+        }
+        if qty_tokens:
+            best_score = 0
+            for ci in cart["items"]:
+                name_l = ci["dish_name"].lower()
+                score = sum(1 for w in qty_tokens if w in name_l)
+                if score > best_score:
+                    best_score = score
+                    target = ci
+        if target is None:
+            target = cart["items"][-1]
+            if state.get("last_added_dish_id"):
+                found = next((i for i in cart["items"] if i["dish_id"] == state["last_added_dish_id"]), None)
+                if found:
+                    target = found
         new_qty = _extract_explicit_qty_change(t, target["quantity"])
         if new_qty is None:
             new_qty = 2 if "double" in t else _extract_quantity(t)
@@ -1487,6 +1552,40 @@ def _run_local_agent(
             "state": state,
         }
 
+    # 7.05 Read-only open-restaurants listing ("don't order anything, just tell me which restaurants are open now")
+    if (
+        not _is_cart_mutation_intent(message)
+        and re.search(r"\bopen\b", t)
+        and re.search(r"\brestaurants?|places?|kitchens?\b", t)
+        and not _extract_cuisine_and_query(t)[0]
+    ):
+        o_city = _extract_city(message) or state.get("city") or user.city
+        o_res = run_tool("search_restaurants", {"city": o_city, "open_only": True, "limit": 10})
+        open_list = o_res.get("restaurants", [])
+        if not open_list:
+            return {
+                "reply": f"I couldn't find any open restaurants matching your `{user_diet}` profile in **{o_city}** right now.",
+                "recommended_restaurants": [],
+                "needs_clarification": True,
+                "requires_confirmation": False,
+                "state": state,
+            }
+        lines = "\n".join(
+            f"- **{r['name']}** ({r['cuisine']}, {r['rating']}★, ETA ~{r.get('estimated_eta_minutes')} min)"
+            for r in open_list[:6]
+        )
+        return {
+            "reply": (
+                f"Here are open restaurants in **{o_city}** right now (I didn't add anything to your cart):\n"
+                f"{lines}\n\n"
+                "Let me know if you'd like to see a menu from any of these!"
+            ),
+            "recommended_restaurants": open_list[:6],
+            "needs_clarification": True,
+            "requires_confirmation": False,
+            "state": state,
+        }
+
     # 7. Restaurant-preference relaxation ("Any restaurant is fine", "Anything is fine", "You pick")
     relaxed_restaurant = _is_restaurant_relaxation(message)
     pref_discovery = _is_preference_discovery_request(message)
@@ -1630,7 +1729,7 @@ def _run_local_agent(
         state["pending_wants_mutation"] = wants_mutation
     jain_only = True if ("jain" in t or user_diet == "jain") else None
     veg_only = True if ("vegetarian" in t or "veg" in t or user_diet == "veg") else None
-    if "nonveg" in t or "chicken" in t or "prawn" in t:
+    if "nonveg" in t or ("chicken" in t and "chicken" not in active_exclusions) or ("prawn" in t and "prawn" not in active_exclusions):
         veg_only = None
 
     # Check if user explicitly asked for a dish containing their declared allergen
@@ -2239,6 +2338,7 @@ def run_genie_turn(
         estimated_cost = llm_res.estimated_cost_usd
         requires_confirmation = order_preview is not None and active_order is None
         requires_hv_confirm = bool(order_preview and order_preview.get("requires_high_value_confirmation"))
+        needs_clarification = bool(not order_preview and not active_order and "?" in (reply or ""))
         state = dict(session.context_state or {})
         if order_preview and order_preview.get("confirmation_id"):
             state["pending_confirmation_id"] = order_preview["confirmation_id"]

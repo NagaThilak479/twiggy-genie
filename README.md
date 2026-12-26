@@ -169,7 +169,7 @@ curl -X POST https://twiggy-genie-fullstack.vercel.app/mcp \
 
 ### Automated Checks (Current Codebase)
 
-- **Backend `pytest` suite:** **`175` tests collected / `175 passed`** (`python -m pytest -q` on `1889633`, covering auth, commerce, MCP, confirmations, guardrails, chat allergies, exclusions, Jain hard filter & price grounding, CodeRabbit security fixes `#1`–`#11`, tracking, monitoring, and chat reliability/idempotency).
+- **Backend `pytest` suite:** **`193` tests collected / `193 passed`** (`python -m pytest -q` on `dba857b`, covering auth, commerce, MCP, confirmations, guardrails, chat allergies, exclusions, Jain hard filter & price grounding, CodeRabbit security fixes `#1`–`#11`, tracking, monitoring, chat reliability/idempotency, payable-total budget & full ETA, standalone confirmation guards, streaming card filtering/curly apostrophes, and all-120-restaurant prompt-injection sanitization).
 - **Frontend production build:** **`PASS`** (`npm run build` — `tsc -b && vite build`, `0` errors; initial JS reduced from `1,505.49 kB` to **`334.35 kB`** / gzip **`91.88 kB`** and CSS from `160.55 kB` to **`73.86 kB`** by lazy-loading `OrderTrackingView`).
 
 ### Saved Evaluation Reports (Separated by Source)

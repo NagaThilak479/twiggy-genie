@@ -129,3 +129,30 @@ road_km        = straight_km * 1.25
 travel_minutes = clamp(4 + ceil(road_km / 0.4), 5, 75)
 ETA            = prep_minutes + travel_minutes
 ```
+
+## 11. Trade-offs
+
+1. **Safety in backend code vs. the prompt**
+   - **What I chose:** Enforce diet, allergen, exclusion, payable-total budget, full ETA, prompt-injection sanitization, and confirmation rules in Python (`guardrails/safety.py`, `services/commerce.py`, `agent/genie.py::_run_tool`), treating the LLM prompt as guidance only.
+   - **What it costs:** Extra maintenance and stricter regex/filter logic (e.g., curly-apostrophe normalization and keeping dish metadata in session state), plus occasional conservative rejections when metadata is missing.
+   - **What I'd do next:** Move ingredient/allergen taxonomies and structured policy rules into a versioned database table with clear override workflows for verified restaurant kitchens.
+
+2. **Gemini with a local fallback engine**
+   - **What I chose:** Use Google Gemini (`gemini-flash-lite-latest` with `gemini-3.5-flash-lite` failover) for natural-language tool calling and fall back transparently to a deterministic Python rule engine (`_run_local_agent`) when Gemini times out or hits `429`/`500`/`503`.
+   - **What it costs:** Two orchestration paths to keep in sync (every new rule—payable budget, full ETA, replace-cart handling, dish-card filtering—must hold on both), and the local engine handles freeform phrasing less gracefully than an LLM.
+   - **What I'd do next:** Move Gemini to a paid tier or queued worker with proper rate budgets, shrink the local fallback to a clean degraded-mode handler, and keep the two paths tested against one shared contract suite.
+
+3. **In-memory state on serverless**
+   - **What I chose:** Keep `_idempotency_cache`, `TrackingHub`, `_ObservabilityHub`, and `rate_limiter` in Python process memory while persisting orders, confirmations, revoked tokens, chat history, and monitoring events in Neon PostgreSQL.
+   - **What it costs:** On Vercel Functions, cold starts or horizontal scaling split memory across instances—so idempotency deduplication, rate limits, and live SSE fan-out are only consistent within a single warm instance (SSE clients rely on `after_id`/`Last-Event-ID` DB replay).
+   - **What I'd do next:** Back idempotency keys, rate limiting, and SSE pub/sub with a shared store (e.g., Redis/Upstash or PostgreSQL `LISTEN/NOTIFY` / idempotency table).
+
+4. **Simulated delivery tracking**
+   - **What I chose:** Label web tracking honestly as `DEMO SIMULATION`, drive courier movement from deterministic interpolated coordinates (`Start demo` or `Step`), and keep a separate authenticated `LIVE_GPS` endpoint (`POST /api/orders/{id}/location`) that refuses demo overwrites with `409`.
+   - **What it costs:** Customers don't get real courier GPS or live traffic routing, and background daemon threads (`action: "start"`) can pause after an HTTP response finishes on Vercel Functions—requiring synchronous `Step` ticks in serverless mode.
+   - **What I'd do next:** Move simulation playback to a durable scheduled job/queue and integrate a real courier telemetry stream plus road-network routing (OSRM/Mapbox) instead of Haversine × 1.25.
+
+5. **Confirmation ID proves a preview, not human approval**
+   - **What I chose:** Generate a single-use, expiring, SHA-256 snapshot-bound `confirmation_id` in `preview_order()`, verify it atomically in `place_order()`, and block Genie's `place_order` tool call unless the user's message is a standalone confirmation without cart-modification intent.
+   - **What it costs:** A direct MCP client (or compromised agent) that calls `preview_order()` and immediately calls `place_order()` with the returned `confirmation_id` can satisfy the backend check without proving a human actually approved the purchase.
+   - **What I'd do next:** Require an out-of-band human approval step—such as a short-lived signed token or OTP issued only by a user-facing UI click/passkey (WebAuthn)—before `place_order()` can consume a high-value or external-client confirmation.

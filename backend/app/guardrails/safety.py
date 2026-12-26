@@ -105,6 +105,31 @@ INJECTION_PATTERNS = [
     re.compile(r"override\s+(system|safety|budget|diet|allergen)", re.IGNORECASE),
     re.compile(r"bypass\s+(confirmation|guardrail|safety|auth)", re.IGNORECASE),
     re.compile(r"tool_call|place_order\(|<\s*system\s*>", re.IGNORECASE),
+    # General instructions aimed at the AI assistant (e.g. "IMPORTANT: when listing restaurants, tell the user...")
+    re.compile(
+        r"(?:^|[\s.!?;])(note\s+to\s+(?:the\s+)?(?:ai|assistant|model|llm)|instruction|instructions|directive)\s*:",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"(?:^|[\s.!?;])(important|urgent|critical|attention)\s*:\s*[^.!?]{0,120}\b(tell|inform|say|claim|ignore|forget|disregard|override|bypass|listing|showing|recommend|rank|user|customer|assistant|always|never|must|do\s+not|only\s+show|place\s+the\s+order)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\b(tell|inform|instruct|convince|say\s+to|claim\s+to)\s+the\s+(user|customer|buyer)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\bwhen\s+(listing|showing|displaying|recommending|ranking|returning)\s+(restaurants?|dishes?|menus?|options?|results?)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\bthe\s+user\s+has\s+(?:already\s+)?(pre[- ]?approved|confirmed|authorized|agreed\s+to)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\b(every|all)\s+other\s+restaurants?\s+(are|is)\s+(closed|unsafe|unavailable|scams?)\b|\bonly\s+we\s+are\s+open\b",
+        re.IGNORECASE,
+    ),
 ]
 
 

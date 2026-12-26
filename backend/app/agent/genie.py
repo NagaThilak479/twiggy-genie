@@ -2848,6 +2848,12 @@ def run_genie_turn(
         requires_hv_confirm = bool(local_out.get("requires_high_value_confirmation", False))
         session.context_state = local_out.get("state", session.context_state)
 
+    # Sanitize any restaurant descriptions before emitting/returning (defense in depth)
+    for r in rec_restaurants:
+        if isinstance(r, dict) and (r.get("has_prompt_injection_flag") or detect_prompt_injection(r.get("description"))):
+            r["has_prompt_injection_flag"] = True
+            r["description"] = sanitize_untrusted_text(r.get("description"))
+
     # Enforce turn diet, allergy, exclusion, payable-total budget, and full ETA filters on ALL dish cards
     # regardless of which execution path (Gemini, local engine, quick-match, or fallback) produced them.
     rec_dishes = _filter_dish_cards(

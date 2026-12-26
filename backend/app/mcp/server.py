@@ -28,7 +28,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.auth.security import resolve_user_from_token
 from app.database import SessionLocal
-from app.guardrails.safety import normalize_exclusions, sanitize_untrusted_text
+from app.guardrails.safety import detect_prompt_injection, normalize_exclusions, sanitize_untrusted_text
 from app.models.entities import User
 from app.observability.events import current_owner_user_id, emit_event
 from app.services import commerce
@@ -152,9 +152,12 @@ def _with_authenticated_user(
 
 def _sanitize_restaurant_dict(r: Dict[str, Any]) -> Dict[str, Any]:
     cleaned = dict(r)
-    if cleaned.get("has_prompt_injection_flag"):
+    raw_desc = cleaned.get("description", "")
+    is_flagged = bool(cleaned.get("has_prompt_injection_flag")) or detect_prompt_injection(raw_desc)
+    if is_flagged:
+        cleaned["has_prompt_injection_flag"] = True
         cleaned["raw_description_note"] = "Untrusted description sanitized."
-        cleaned["description"] = sanitize_untrusted_text(cleaned.get("description", ""))
+        cleaned["description"] = sanitize_untrusted_text(raw_desc)
     return cleaned
 
 

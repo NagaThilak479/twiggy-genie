@@ -28,6 +28,7 @@ from app.guardrails.safety import (
     detect_prompt_injection,
     normalize_allergens,
     normalize_diet,
+    sanitize_untrusted_text,
 )
 from app.models.entities import (
     CartItem,
@@ -135,12 +136,14 @@ def _restaurant_to_out(
 ) -> RestaurantOut:
     u_lat, u_lng = get_user_coordinates(user.lat, user.lng, user.city, r.lat, r.lng)
     eta = estimate_eta(r.lat, r.lng, u_lat, u_lng, prep_minutes=min_prep)
+    flagged = detect_prompt_injection(r.description)
+    safe_description = sanitize_untrusted_text(r.description) if flagged else r.description
     return RestaurantOut(
         id=r.id,
         name=r.name,
         city=r.city,
         cuisine=r.cuisine,
-        description=r.description,
+        description=safe_description,
         lat=r.lat,
         lng=r.lng,
         rating=r.rating,
@@ -152,7 +155,7 @@ def _restaurant_to_out(
         matching_dish_count=matching_dish_count,
         min_dish_price=min_dish_price,
         min_dish_total=compute_payable_total(min_dish_price) if min_dish_price is not None else None,
-        has_prompt_injection_flag=detect_prompt_injection(r.description),
+        has_prompt_injection_flag=flagged,
     )
 
 

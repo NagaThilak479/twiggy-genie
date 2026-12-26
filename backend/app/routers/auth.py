@@ -58,7 +58,8 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)) -> TokenRe
         )
 
     lat, lng = _city_coords(payload.city, payload.lat, payload.lng)
-    assigned_role = "developer" if email in get_settings().developer_email_set else "customer"
+    # Never self-elevate to developer from an unverified email allowlist on registration.
+    # Developer/admin accounts must be seeded or promoted directly in the database.
     user = User(
         email=email,
         name=payload.name.strip(),
@@ -71,7 +72,7 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)) -> TokenRe
         allergens=normalize_allergens(payload.allergens),
         budget=payload.budget,
         is_eval_user=False,
-        role=assigned_role,
+        role="customer",
     )
     db.add(user)
     db.commit()
@@ -94,11 +95,6 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password.",
         )
-
-    if email in get_settings().developer_email_set and user.role == "customer":
-        user.role = "developer"
-        db.commit()
-        db.refresh(user)
 
     token = create_access_token(user_id=user.id, email=user.email)
     return TokenResponse(

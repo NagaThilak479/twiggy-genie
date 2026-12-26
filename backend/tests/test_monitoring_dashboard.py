@@ -47,8 +47,26 @@ def test_monitoring_config_exposes_no_secrets(client, make_eval_headers):
 
 
 def test_single_run_emits_real_events_and_enforces_cross_user_isolation(client, make_eval_headers):
+    from app.database import SessionLocal
+    from app.models.entities import User
+
     h1, _ = make_eval_headers(diet="veg", city="Chennai", budget=500)
     h2, _ = make_eval_headers(diet="veg", city="Mumbai", budget=500)
+
+    # Finding #4: Normal customer CANNOT start evaluation runs
+    denied = client.post(
+        "/api/monitoring/runs/start",
+        headers=h1,
+        json={"mode": "single", "provider": "local", "intent_id": 1},
+    )
+    assert denied.status_code == 403
+
+    # Promote User 1 directly in DB (seeded developer) to start the eval run
+    u1_id = client.get("/api/auth/me", headers=h1).json()["id"]
+    with SessionLocal() as db:
+        row = db.get(User, u1_id)
+        row.role = "developer"
+        db.commit()
 
     # Start a real single read-only discovery run owned by User 1
     start = client.post(

@@ -133,6 +133,11 @@ def start_run(
     payload: StartRunRequest,
     current_user: User = Depends(get_current_user),
 ) -> RunSummaryOut:
+    if current_user.role not in {"developer", "admin"}:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only developer or admin accounts can start evaluation runs.",
+        )
     try:
         run_row = start_evaluation_run(
             owner_user_id=current_user.id,

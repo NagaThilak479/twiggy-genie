@@ -334,7 +334,8 @@ def test_sse_stream_reconnect_deduplicates_events(client, make_eval_headers):
         assert parsed["source"] == "DEMO_SIMULATION"
 
 
-def test_developer_role_assignment_via_env(client, monkeypatch):
+def test_developer_role_not_self_granted_via_env_allowlist(client, monkeypatch):
+    """Finding #3: allowlisted email must NOT self-elevate to developer on register or login."""
     monkeypatch.setenv("DEVELOPER_EMAILS", "admin@example.com")
     get_settings.cache_clear()
     try:
@@ -357,14 +358,34 @@ def test_developer_role_assignment_via_env(client, monkeypatch):
             json={
                 "email": "admin@example.com",
                 "password": "StrongPassword123!",
-                "name": "Twiggy Dev",
+                "name": "Attempted Dev",
                 "city": "Bengaluru",
                 "diet": "veg",
                 "allergens": [],
             },
         )
         assert dev.status_code == 201
-        assert dev.json()["user"]["role"] == "developer"
+        assert dev.json()["user"]["role"] == "customer"
+
+        # Logging in again still must NOT auto-promote without verified ownership
+        login = client.post(
+            "/api/auth/login",
+            json={"email": "admin@example.com", "password": "StrongPassword123!"},
+        )
+        assert login.status_code == 200
+        assert login.json()["user"]["role"] == "customer"
+
+        # A DB-seeded developer account retains its role on login
+        with SessionLocal() as db:
+            u = db.get(User, dev.json()["user"]["id"])
+            u.role = "developer"
+            db.commit()
+        seeded_login = client.post(
+            "/api/auth/login",
+            json={"email": "admin@example.com", "password": "StrongPassword123!"},
+        )
+        assert seeded_login.status_code == 200
+        assert seeded_login.json()["user"]["role"] == "developer"
     finally:
         monkeypatch.delenv("DEVELOPER_EMAILS", raising=False)
         get_settings.cache_clear()

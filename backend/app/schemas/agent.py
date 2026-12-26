@@ -57,6 +57,8 @@ class ChatResponse(BaseModel):
     cart: Optional[dict[str, Any]] = None
     order_preview: Optional[dict[str, Any]] = None
     active_order: Optional[dict[str, Any]] = None
+    updated_user: Optional[dict[str, Any]] = None
+    active_budget: Optional[float] = None
     needs_clarification: bool = False
     requires_confirmation: bool = False
     requires_high_value_confirmation: bool = False

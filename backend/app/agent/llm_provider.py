@@ -80,6 +80,7 @@ def _compact_tool_result_for_llm(tool_name: str, result: Dict[str, Any]) -> Dict
                 "rating": r.get("rating"),
                 "eta": r.get("estimated_eta_minutes"),
                 "min_p": r.get("min_dish_price"),
+                "min_total": r.get("min_dish_total"),
             }
             if r.get("has_prompt_injection_flag"):
                 entry["flagged"] = True
@@ -98,6 +99,7 @@ def _compact_tool_result_for_llm(tool_name: str, result: Dict[str, Any]) -> Dict
                 "id": d.get("id"),
                 "name": d.get("name"),
                 "price": d.get("price"),
+                "total": d.get("estimated_total"),
                 "spice": d.get("spice_level"),
                 "veg_type": d.get("veg_type"),
                 "eta": d.get("estimated_eta_minutes"),

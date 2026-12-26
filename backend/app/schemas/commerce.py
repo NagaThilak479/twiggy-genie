@@ -26,6 +26,7 @@ class RestaurantOut(BaseModel):
     estimated_eta_minutes: Optional[int] = None
     matching_dish_count: Optional[int] = None
     min_dish_price: Optional[float] = None
+    min_dish_total: Optional[float] = None
     has_prompt_injection_flag: bool = False
 
 
@@ -50,6 +51,7 @@ class DishOut(BaseModel):
     prep_minutes: int
     rating: float
     estimated_eta_minutes: Optional[int] = None
+    estimated_total: Optional[float] = None
     eligible_for_user: bool = True
     ineligible_reason: Optional[str] = None
 

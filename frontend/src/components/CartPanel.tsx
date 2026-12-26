@@ -21,6 +21,7 @@ interface Props {
   user: UserProfile;
   cart: Cart | null;
   preview: OrderPreview | null;
+  activeBudget?: number | null;
   onUpdateQty: (dishId: string, qty: number) => Promise<void>;
   onClearCart: () => Promise<void>;
   onGeneratePreview: () => Promise<void>;
@@ -32,6 +33,7 @@ export const CartPanel: React.FC<Props> = ({
   user,
   cart,
   preview,
+  activeBudget,
   onUpdateQty,
   onClearCart,
   onGeneratePreview,
@@ -115,9 +117,9 @@ export const CartPanel: React.FC<Props> = ({
         ) : (
           <span className="text-[#8B91A1]">No allergens set</span>
         )}
-        {user.budget && (
+        {(activeBudget ?? user.budget) != null && (
           <span className="rounded-full bg-white border border-[#ECE4D8] px-2 py-0.5 font-medium text-[#14151A]">
-            Budget ₹{user.budget}
+            Budget ₹{activeBudget ?? user.budget}
           </span>
         )}
       </div>

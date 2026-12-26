@@ -162,7 +162,8 @@ def _sanitize_restaurant_dict(r: Dict[str, Any]) -> Dict[str, Any]:
     name="search_restaurants",
     description=(
         "Search open restaurants matching cuisine, city, dish keywords, vegetarian/Jain filter, "
-        "price, spice level, rating, and delivery ETA while enforcing the user's diet and allergens. "
+        "price, final payable total (max_total, incl. 5% GST + ₹35 delivery under ₹500), spice level, rating, "
+        "and full delivery ETA (prep + travel) while enforcing the user's diet and allergens. "
         "Valid exact cuisine values: Biryani, Chinese, Desserts, Healthy, North Indian, Seafood, South Indian, Street Food."
     ),
 )
@@ -173,6 +174,7 @@ def search_restaurants(
     veg_only: Optional[bool] = None,
     jain_only: Optional[bool] = None,
     max_price: Optional[float] = None,
+    max_total: Optional[float] = None,
     max_price_band: Optional[int] = None,
     min_rating: Optional[float] = None,
     max_eta_minutes: Optional[int] = None,
@@ -193,6 +195,7 @@ def search_restaurants(
             veg_only=veg_only,
             jain_only=jain_only,
             max_price=max_price,
+            max_total=max_total,
             max_price_band=max_price_band,
             min_rating=min_rating,
             max_eta_minutes=max_eta_minutes,
@@ -211,15 +214,16 @@ def search_restaurants(
     return _with_authenticated_user(
         _run,
         tool_name="search_restaurants",
-        tool_args={"query": query, "cuisine": cuisine, "city": city, "veg_only": veg_only, "jain_only": jain_only, "max_price": max_price, "min_rating": min_rating, "max_eta_minutes": max_eta_minutes, "min_spice": min_spice, "max_spice": max_spice, "open_only": open_only, "limit": limit},
+        tool_args={"query": query, "cuisine": cuisine, "city": city, "veg_only": veg_only, "jain_only": jain_only, "max_price": max_price, "max_total": max_total, "min_rating": min_rating, "max_eta_minutes": max_eta_minutes, "min_spice": min_spice, "max_spice": max_spice, "open_only": open_only, "limit": limit},
     )
 
 
 @mcp_server.tool(
     name="get_menu",
     description=(
-        "Retrieve a restaurant's menu (e.g., restaurant_id='R001') with dish prices, spice levels, "
-        "veg/Jain metadata, allergens, deterministic delivery ETA, and per-user safety eligibility."
+        "Retrieve a restaurant's menu (e.g., restaurant_id='R001') with dish prices, final payable totals "
+        "(incl. 5% GST + ₹35 delivery under ₹500), spice levels, veg/Jain metadata, allergens, "
+        "full deterministic delivery ETA (prep + travel), and per-user safety eligibility."
     ),
 )
 def get_menu(
@@ -227,6 +231,8 @@ def get_menu(
     only_eligible: bool = False,
     query: Optional[str] = None,
     max_price: Optional[float] = None,
+    max_total: Optional[float] = None,
+    max_eta_minutes: Optional[int] = None,
     min_spice: Optional[int] = None,
     max_spice: Optional[int] = None,
     exclude: Optional[str] = None,
@@ -241,6 +247,8 @@ def get_menu(
             only_eligible=only_eligible,
             query=query,
             max_price=max_price,
+            max_total=max_total,
+            max_eta_minutes=max_eta_minutes,
             min_spice=min_spice,
             max_spice=max_spice,
             exclude_terms=ex_list,
@@ -248,7 +256,7 @@ def get_menu(
         )
         data = res.model_dump(mode="json")
         data["restaurant"] = _sanitize_restaurant_dict(data["restaurant"])
-        # When filters (query/max_price/spice) return 0 dishes but safe items exist, provide closest safe options
+        # When filters (query/max_price/max_total/max_eta/spice) return 0 dishes but safe items exist, provide closest safe options
         if data.get("dish_count", 0) == 0 and data.get("eligible_count", 0) > 0:
             full_menu = commerce.get_menu(
                 db=db,
@@ -260,15 +268,17 @@ def get_menu(
             cheapest = sorted(full_menu.dishes, key=lambda d: d.price)[:3]
             if cheapest:
                 min_p = cheapest[0].price
+                min_tot = commerce.compute_payable_total(min_p)
                 data["hint"] = (
                     f"No dishes matched all filters, but {data['eligible_count']} safe dish(es) are available "
-                    f"starting at ₹{min_p:.0f}."
+                    f"starting at ₹{min_p:.0f} (payable total ₹{min_tot:.2f} incl. GST & delivery, ~{cheapest[0].estimated_eta_minutes} min ETA)."
                 )
                 data["closest_safe_options"] = [
                     {
                         "id": d.id,
                         "name": d.name,
                         "price": round(d.price, 2),
+                        "estimated_total": commerce.compute_payable_total(d.price),
                         "spice_level": d.spice_level,
                         "estimated_eta_minutes": d.estimated_eta_minutes,
                     }
@@ -280,7 +290,7 @@ def get_menu(
     return _with_authenticated_user(
         _run,
         tool_name="get_menu",
-        tool_args={"restaurant_id": restaurant_id, "only_eligible": only_eligible, "query": query, "max_price": max_price, "min_spice": min_spice, "max_spice": max_spice, "jain_only": jain_only},
+        tool_args={"restaurant_id": restaurant_id, "only_eligible": only_eligible, "query": query, "max_price": max_price, "max_total": max_total, "max_eta_minutes": max_eta_minutes, "min_spice": min_spice, "max_spice": max_spice, "jain_only": jain_only},
     )
 
 
@@ -466,10 +476,11 @@ def get_mcp_tool_definitions() -> List[Dict[str, Any]]:
                         "city": {"type": "string", "description": "City name (defaults to user profile city)."},
                         "veg_only": {"type": "boolean"},
                         "jain_only": {"type": "boolean"},
-                        "max_price": {"type": "number", "description": "Maximum dish price in INR."},
+                        "max_price": {"type": "number", "description": "Maximum raw dish price in INR."},
+                        "max_total": {"type": "number", "description": "Maximum final payable total in INR including 5% GST and ₹35 delivery (free delivery on subtotal >= ₹500). Always use max_total for user budgets."},
                         "max_price_band": {"type": "integer", "minimum": 1, "maximum": 4},
                         "min_rating": {"type": "number", "minimum": 0, "maximum": 5},
-                        "max_eta_minutes": {"type": "integer", "description": "Maximum estimated delivery ETA in minutes."},
+                        "max_eta_minutes": {"type": "integer", "description": "Maximum FULL delivery ETA in minutes (prep + travel), not prep time alone."},
                         "min_spice": {"type": "integer", "minimum": 0, "maximum": 5},
                         "max_spice": {"type": "integer", "minimum": 0, "maximum": 5},
                         "open_only": {"type": "boolean", "default": True},
@@ -490,6 +501,8 @@ def get_mcp_tool_definitions() -> List[Dict[str, Any]]:
                         "only_eligible": {"type": "boolean", "default": False},
                         "query": {"type": "string"},
                         "max_price": {"type": "number"},
+                        "max_total": {"type": "number", "description": "Maximum final payable total in INR including 5% GST and delivery."},
+                        "max_eta_minutes": {"type": "integer", "description": "Maximum FULL delivery ETA in minutes (prep + travel)."},
                         "min_spice": {"type": "integer", "minimum": 0, "maximum": 5},
                         "max_spice": {"type": "integer", "minimum": 0, "maximum": 5},
                         "jain_only": {"type": "boolean", "description": "When true, return only verified Jain-friendly vegetarian dishes."},

@@ -101,7 +101,10 @@ def test_bug3_hinglish_quick_spicy_budget_exclusion_no_filler_query(client, make
         assert call["arguments"].get("max_eta_minutes") is not None and call["arguments"]["max_eta_minutes"] <= 30, (
             f"Expected quick ETA filter (<=30 min), got {call['arguments']}"
         )
-        assert call["arguments"].get("max_price") is not None and call["arguments"]["max_price"] <= 250, (
+        budget_cap = call["arguments"].get("max_total")
+        if budget_cap is None:
+            budget_cap = call["arguments"].get("max_price")
+        assert budget_cap is not None and budget_cap <= 250, (
             f"Expected budget cap <=250, got {call['arguments']}"
         )
         assert "chicken" in str(call["arguments"].get("exclude") or "").lower(), (

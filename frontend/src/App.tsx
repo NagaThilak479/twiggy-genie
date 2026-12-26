@@ -166,6 +166,7 @@ function getSpeechRecognitionCtor(): (new () => SpeechRecognitionInstance) | nul
 
 export default function App() {
   const [user, setUser] = useState<UserProfile | null>(null);
+  const [activeBudget, setActiveBudget] = useState<number | null>(null);
   const [initializing, setInitializing] = useState(true);
   const [route, setRoute] = useState<Route>(readInitialRoute);
   const [tab, setTab] = useState<Tab>(readInitialTab);
@@ -466,6 +467,7 @@ export default function App() {
     }
     setStoredToken(null);
     setUser(null);
+    setActiveBudget(null);
     setCart(null);
     setPreview(null);
     setMessages([]);
@@ -599,6 +601,8 @@ export default function App() {
         },
         onDone: (payload) => {
           setSessionId(payload.session_id);
+          if (payload.updated_user) setUser(payload.updated_user);
+          if (payload.active_budget !== undefined) setActiveBudget(payload.active_budget ?? null);
           if (payload.cart) setCart(payload.cart);
           if (payload.order_preview) setPreview(payload.order_preview);
           if (payload.active_order && 'id' in payload.active_order && payload.active_order.id) {
@@ -1198,6 +1202,7 @@ export default function App() {
                 user={user}
                 cart={cart}
                 preview={preview}
+                activeBudget={activeBudget}
                 onUpdateQty={handleUpdateQty}
                 onClearCart={handleClearCart}
                 onGeneratePreview={handleGeneratePreview}
@@ -1222,6 +1227,7 @@ export default function App() {
                 user={user}
                 cart={cart}
                 preview={preview}
+                activeBudget={activeBudget}
                 onUpdateQty={handleUpdateQty}
                 onClearCart={handleClearCart}
                 onGeneratePreview={handleGeneratePreview}
@@ -1291,6 +1297,7 @@ export default function App() {
               user={user}
               cart={cart}
               preview={preview}
+              activeBudget={activeBudget}
               onUpdateQty={handleUpdateQty}
               onClearCart={handleClearCart}
               onGeneratePreview={handleGeneratePreview}

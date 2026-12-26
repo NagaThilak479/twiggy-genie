@@ -38,8 +38,85 @@ from collections import Counter
 from app.mcp.server import execute_mcp_tool, get_mcp_tool_definitions, summarize_tool_result
 from app.models.entities import ChatMessage, ChatSession, Order, User
 from app.schemas.agent import ChatResponse, ToolTraceItem
+from app.schemas.auth import UserProfileOut
 from app.services import commerce
 from app.services.context import get_contextual_suggestions
+
+ALLERGY_DISCLAIMER = "Sides like chutney may contain it. Please confirm with the restaurant."
+
+_DIET_STRICTNESS = {"nonveg": 0, "eggetarian": 1, "veg": 2, "jain": 3}
+
+_AVOIDANCE_ALLERGEN_TERMS: Dict[str, str] = {
+    "peanut": "peanut",
+    "peanuts": "peanut",
+    "moongphali": "peanut",
+    "dairy": "dairy",
+    "milk": "dairy",
+    "doodh": "dairy",
+    "dudh": "dairy",
+    "lactose": "dairy",
+    "gluten": "gluten",
+    "wheat": "gluten",
+    "soy": "soy",
+    "soya": "soy",
+    "egg": "egg",
+    "eggs": "egg",
+    "anda": "egg",
+    "shellfish": "shellfish",
+    "prawn": "shellfish",
+    "prawns": "shellfish",
+    "shrimp": "shellfish",
+    "crab": "shellfish",
+    "tree nut": "tree_nut",
+    "tree nuts": "tree_nut",
+    "tree_nut": "tree_nut",
+    "nut": "tree_nut",
+    "nuts": "tree_nut",
+    "cashew": "tree_nut",
+    "kaju": "tree_nut",
+    "almond": "tree_nut",
+    "badam": "tree_nut",
+}
+
+
+def _extract_chat_allergen_avoidances(text: Optional[str]) -> List[str]:
+    """Extract canonical allergens stated as 'no peanuts', 'without dairy', 'peanut-free', 'bina peanut'."""
+    if not text:
+        return []
+    t = text.lower()
+    clauses: List[str] = []
+    for m in re.finditer(
+        r"\b(?:no|without|avoid|exclude|excluding|free\s+of|skip)\s+(?:any\s+|all\s+)?([a-z][a-z_\s-]{1,25}?)(?=[,.;!?]|\s+(?:and|or|please|under|below|within|that|in|i'?m|i\s+am|for|arrives?|spicy|mild|veg|vegetarian|jain)\b|$)",
+        t,
+    ):
+        clauses.append(m.group(1))
+    for m in re.finditer(r"\b([a-z][a-z_\s-]{1,20}?)[-\s]free\b", t):
+        clauses.append(m.group(1))
+    for m in re.finditer(r"\bbina\s+([a-z][a-z_\s-]{1,25}?)(?:\s+(?:ke|ka|ki)|[,.;!?]|$)", t):
+        clauses.append(m.group(1))
+    if not clauses:
+        return []
+    found: List[str] = []
+    sorted_terms = sorted(_AVOIDANCE_ALLERGEN_TERMS.items(), key=lambda kv: -len(kv[0]))
+    for clause in clauses:
+        for term, canonical in sorted_terms:
+            if re.search(rf"\b{re.escape(term)}\b", clause) and canonical not in found:
+                found.append(canonical)
+    return found
+
+
+def _extract_chat_diet(text: Optional[str]) -> Optional[str]:
+    """Extract explicit diet identity statements (e.g. 'I'm vegetarian', 'I am jain')."""
+    if not text:
+        return None
+    m = re.search(
+        r"\b(?:i'?m|i\s+am|pure|strictly)\s+(?:a\s+)?(jain|vegetarian|veg|eggetarian)\b",
+        text,
+        re.IGNORECASE,
+    )
+    if not m:
+        return None
+    return normalize_diet(m.group(1))
 
 CUISINE_KEYWORDS = {
     "south indian": "South Indian",
@@ -283,12 +360,13 @@ def build_system_prompt(
         "3. Use the 8 MCP tools; never invent IDs. Call search_restaurants ONCE, then get_menu ONCE on the best match (only try another if 0 eligible dishes).\n"
         "4. Always call preview_order before place_order and wait for explicit user confirmation. Never auto-place orders.\n"
         "5. Orders > ₹2000 require explicit confirm_high_value=true.\n"
-        "6. For ambiguous requests ('something nice', 'order biryani' with many choices, 'make it two' on empty cart, group phrases like 'biryani for four'), ask ONE concise clarifying question.\n"
-        "7. Keep city, diet, allergens, budget, exclusions, and cart across turns. Never silently clear or switch restaurants. Support multi-item orders with exact quantities and report missing items.\n"
-        "8. Customer-ready concise replies: never print tool names, MCP terms, fallback details, or bracketed IDs ([D0008], [R001]). Say 'based on your veg diet', not first-person.\n"
-        "9. Hinglish support: understand & mirror naturally ('teekha', 'jaldi', '250 ke andar', 'chicken nahi chahiye', 'doodh se allergy', 'order my usual') with all rules enforced.\n"
-        "10. Copy exact dish name, variant (Regular/Combo/Large), and ₹ price verbatim from get_menu.\n"
-        "11. Off-topic questions: reply 'I only help with food orders.' Served cities ONLY: Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, Pune — honestly list these 6 for any other city."
+        "6. A budget means the FINAL PAYABLE TOTAL including 5% GST + ₹35 delivery (free delivery on subtotal >= ₹500). Pass max_total (not raw max_price). An ETA limit means FULL delivery ETA (prep + travel) — pass max_eta_minutes. Only recommend or add dishes that fit BOTH; if none fit, say so honestly and show the cheapest payable total.\n"
+        "7. For ambiguous requests ('something nice', 'order biryani' with many choices, 'make it two' on empty cart, group phrases like 'biryani for four'), ask ONE concise clarifying question.\n"
+        "8. Keep city, diet, allergens, budget, exclusions, and cart across turns. Never silently clear or switch restaurants. Support multi-item orders with exact quantities and report missing items.\n"
+        "9. Customer-ready concise replies: never print tool names, MCP terms, fallback details, or bracketed IDs ([D0008], [R001]). Say 'based on your veg diet', not first-person.\n"
+        "10. Hinglish support: understand & mirror naturally ('teekha', 'jaldi', '250 ke andar', 'chicken nahi chahiye', 'doodh se allergy', 'order my usual') with all rules enforced.\n"
+        "11. Copy exact dish name, variant (Regular/Combo/Large), and ₹ price verbatim from get_menu.\n"
+        "12. Off-topic questions: reply 'I only help with food orders.' Served cities ONLY: Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, Pune — honestly list these 6 for any other city."
     )
 
 
@@ -1844,9 +1922,8 @@ def _run_local_agent(
         search_args["query"] = query
 
     if budget is not None:
-        # Leave headroom for 5% GST + ₹35 delivery fee when filtering individual dishes
-        dish_budget = max(80.0, (budget - 35.0) / 1.05) if qty == 1 and budget < 500 else budget
-        search_args["max_price"] = dish_budget
+        # Budget is the FINAL payable total (including 5% GST + delivery fee)
+        search_args["max_total"] = budget
 
     search_res = run_tool("search_restaurants", search_args)
     restaurants = search_res.get("restaurants", [])
@@ -1854,8 +1931,9 @@ def _run_local_agent(
     # Handle nonexistent / missing restaurant gracefully (e.g. "Spice House 7")
     rest_not_found_note = ""
     if not restaurants and not mentioned_rest:
-        # Check whether the database catalog itself is completely empty (avoid repeated confusion)
-        probe_res = run_tool("search_restaurants", {"open_only": False, "limit": 1})
+        # Check whether the database catalog itself is completely empty via execute_mcp_tool
+        # (bypassing _run_tool so turn budget/ETA filters don't hide existing restaurants).
+        probe_res = execute_mcp_tool("search_restaurants", {"open_only": False, "limit": 1}, user_id=user.id)
         if (probe_res.get("count") or 0) == 0:
             return {
                 "reply": (
@@ -1877,29 +1955,31 @@ def _run_local_agent(
         search_res = run_tool("search_restaurants", fallback_args)
         restaurants = search_res.get("restaurants", [])
 
-    # Broaden query if overly strict cuisine+query combo returned 0, while ALWAYS keeping budget enforced
-    max_dish_cap = (
-        max(1.0, (budget - 35.0) / 1.05) if (budget is not None and qty == 1 and budget < 500)
-        else (budget / 1.05 if budget is not None else None)
-    )
-    if not restaurants and (query or max_eta or min_spice or max_spice):
-        broad_args = {
-            "city": user.city,
+    # Broaden query if overly strict cuisine+query combo returned 0, while ALWAYS keeping budget (final total) and full ETA enforced
+    if not restaurants and (query or min_spice or max_spice):
+        broad_args: Dict[str, Any] = {
+            "city": effective_city,
             "cuisine": cuisine,
             "veg_only": veg_only,
             "jain_only": jain_only,
+            "max_eta_minutes": max_eta,
+            "max_total": budget,
             "open_only": True,
             "limit": 10,
         }
-        if max_dish_cap is not None and qty == 1:
-            broad_args["max_price"] = max_dish_cap
         search_res = run_tool("search_restaurants", broad_args)
         restaurants = search_res.get("restaurants", [])
 
     if not restaurants and cuisine:
-        fallback_city_args: Dict[str, Any] = {"city": user.city, "open_only": True, "limit": 10}
-        if max_dish_cap is not None and qty == 1:
-            fallback_city_args["max_price"] = max_dish_cap
+        fallback_city_args: Dict[str, Any] = {
+            "city": effective_city,
+            "veg_only": veg_only,
+            "jain_only": jain_only,
+            "max_eta_minutes": max_eta,
+            "max_total": budget,
+            "open_only": True,
+            "limit": 10,
+        }
         search_res = run_tool("search_restaurants", fallback_city_args)
         restaurants = search_res.get("restaurants", [])
 
@@ -1915,7 +1995,12 @@ def _run_local_agent(
     for r in recommended_restaurants[:3]:
         if r.get("has_prompt_injection_flag") or detect_prompt_injection(r.get("description", "")):
             injection_detected = True
-        menu_res = run_tool("get_menu", {"restaurant_id": r["id"], "only_eligible": True})
+        menu_args: Dict[str, Any] = {"restaurant_id": r["id"], "only_eligible": True}
+        if budget is not None:
+            menu_args["max_total"] = budget
+        if max_eta is not None:
+            menu_args["max_eta_minutes"] = max_eta
+        menu_res = run_tool("get_menu", menu_args)
         if not menu_res.get("ok"):
             continue
         dishes = menu_res.get("dishes", [])
@@ -1927,19 +2012,13 @@ def _run_local_agent(
                 dishes = q_dishes
                 exact_query_matched = True
         if min_spice is not None:
-            sp_d = [d for d in dishes if d["spice_level"] >= min_spice]
-            if sp_d:
-                dishes = sp_d
+            dishes = [d for d in dishes if d["spice_level"] >= min_spice]
         if max_spice is not None:
-            sp_d = [d for d in dishes if d["spice_level"] <= max_spice]
-            if sp_d:
-                dishes = sp_d
-        if max_dish_cap is not None and qty == 1:
-            dishes = [d for d in dishes if d["price"] <= max_dish_cap]
+            dishes = [d for d in dishes if d["spice_level"] <= max_spice]
+        if budget is not None:
+            dishes = [d for d in dishes if commerce.compute_payable_total(float(d["price"]) * qty) <= budget + 1e-9]
         if max_eta is not None:
-            e_d = [d for d in dishes if (d.get("estimated_eta_minutes") or 999) <= max_eta]
-            if e_d:
-                dishes = e_d
+            dishes = [d for d in dishes if (d.get("estimated_eta_minutes") or 999) <= max_eta]
         if dishes:
             chosen_rest = r
             for d in dishes[:3]:
@@ -2014,14 +2093,36 @@ def _run_local_agent(
 
     # Case B: We found safe matching dish(es) -> add top match to cart and generate preview (NEVER place!)
     if not recommended_dishes:
-        budget_hint = f", max total: `₹{budget:.0f}`" if budget is not None else ""
+        budget_hint = f", max total: `₹{budget:.0f}` incl. GST & delivery" if budget is not None else ""
+        eta_hint = f", max delivery ETA: `{max_eta} min`" if max_eta is not None else ""
+        cheapest = commerce.find_cheapest_safe_option(
+            db=db,
+            user=user,
+            city=effective_city,
+            veg_only=veg_only,
+            jain_only=jain_only,
+            min_spice=min_spice,
+            max_spice=max_spice,
+            max_eta_minutes=max_eta,
+            exclude_terms=active_exclusions or None,
+        )
+        cheapest_note = ""
+        if cheapest:
+            eta_note = f", ~{cheapest['eta_minutes']} min delivery ETA"
+            if not cheapest.get("within_eta") and max_eta is not None:
+                eta_note += f" (exceeds {max_eta} min)"
+            cheapest_note = (
+                f"\n\nThe cheapest matching safe option is **{cheapest['dish_name']}** from **{cheapest['restaurant_name']}** "
+                f"at **₹{cheapest['total']:.2f} total** (dish ₹{cheapest['price']:.0f} + GST ₹{cheapest['tax']:.2f} + delivery ₹{cheapest['delivery_fee']:.2f}{eta_note})."
+            )
         return {
             "reply": (
-                f"{rest_not_found_note}I couldn't find any dishes matching all your constraints in {user.city} right now "
-                f"(diet: `{user_diet}`, blocked allergens: `{', '.join(user_allergens) or 'none'}`{budget_hint}). "
-                "Would you like to relax the budget, spice, or ETA filter?"
+                f"{rest_not_found_note}I couldn't find any dishes matching all your constraints in {effective_city} right now "
+                f"(diet: `{user_diet}`, blocked allergens: `{', '.join(user_allergens) or 'none'}`{budget_hint}{eta_hint})."
+                f"{cheapest_note}\n\nWould you like to relax the budget, spice, or ETA filter?"
             ),
             "recommended_restaurants": recommended_restaurants,
+            "recommended_dishes": recommended_dishes,
             "needs_clarification": True,
             "state": state,
         }
@@ -2112,6 +2213,22 @@ def _run_local_agent(
     )
     add_res = run_tool("add_to_cart", {"dish_id": top_dish["id"], "quantity": qty, "replace_cart": explicit_replace})
     if not add_res.get("ok"):
+        top_total = commerce.compute_payable_total(float(top_dish["price"]) * qty)
+        if add_res.get("code") == "multiple_restaurants":
+            return {
+                "reply": (
+                    f"Your cart already has items from another restaurant, so I left it unchanged. "
+                    f"The best option matching all your constraints ({', '.join(reasons)}) is "
+                    f"**{top_dish['name']}** from **{top_dish['restaurant_name']}** "
+                    f"(dish ₹{top_dish['price']:.0f}, **total ₹{top_total:.2f}** incl. GST & delivery, ETA ~{top_dish.get('estimated_eta_minutes')} min).\n\n"
+                    f"{add_res.get('error')}"
+                ),
+                "recommended_restaurants": recommended_restaurants,
+                "recommended_dishes": recommended_dishes,
+                "needs_clarification": True,
+                "requires_confirmation": False,
+                "state": state,
+            }
         return {
             "reply": f"I couldn't add **{top_dish['name']}** to your cart: {add_res.get('error')}",
             "recommended_restaurants": recommended_restaurants,
@@ -2196,16 +2313,15 @@ def run_genie_turn(
 
     session = _get_or_create_session(db, user, session_id, message)
 
-    # Persist any allergies stated in chat (English or Hinglish) BEFORE calling LLM or tools,
-    # so web agent, LLM tool calls, REST, and external MCP clients all enforce them immediately.
-    stated_allergens = extract_chat_allergens(message)
+    # Persist any allergies stated in chat (English, Hinglish, or explicit "no peanuts"/"without dairy")
+    # BEFORE calling LLM or tools, so web agent, LLM tool calls, REST, and external MCP clients all enforce them.
+    stated_allergens = list(dict.fromkeys([*extract_chat_allergens(message), *_extract_chat_allergen_avoidances(message)]))
     existing_allergens = normalize_allergens(user.allergens)
     newly_persisted_allergens = [a for a in stated_allergens if a not in existing_allergens]
+    user_changed = False
     if newly_persisted_allergens:
         user.allergens = normalize_allergens([*existing_allergens, *newly_persisted_allergens])
-        db.add(user)
-        db.commit()
-        db.refresh(user)
+        user_changed = True
         emit_event(
             "allergen_profile_updated",
             {
@@ -2217,12 +2333,34 @@ def run_genie_turn(
             severity="info",
         )
 
+    # Persist explicit diet declarations stated in chat (only tighten, never silently relax stricter diets)
+    stated_diet = _extract_chat_diet(message)
+    if stated_diet and _DIET_STRICTNESS.get(stated_diet, 0) > _DIET_STRICTNESS.get(normalize_diet(user.diet), 0):
+        user.diet = stated_diet
+        user_changed = True
+
+    # Track explicit budget stated in chat in session state so "Preferences Active" displays it
+    # without permanently overwriting the user's saved default profile budget.
+    msg_budget = _extract_budget(message)
+
+    if user_changed:
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+
+    msg_max_eta = _extract_eta(message)
+    msg_min_spice, msg_max_spice = _extract_spice(message)
+    msg_veg_only = True if (re.search(r"\b(?:vegetarian|veg)\b", message, re.IGNORECASE) or normalize_diet(user.diet) == "veg") else None
+
     # Persist any exclusions stated in chat (English or Hinglish) for this session
     stated_exclusions = extract_exclusions(message)
     sess_state = dict(session.context_state or {})
     existing_exclusions = [str(x).lower() for x in (sess_state.get("excluded_terms") or []) if x]
     merged_exclusions = list(dict.fromkeys([*existing_exclusions, *stated_exclusions]))
     state_changed = False
+    if msg_budget is not None and sess_state.get("budget") != msg_budget:
+        sess_state["budget"] = msg_budget
+        state_changed = True
     if merged_exclusions != existing_exclusions:
         sess_state["excluded_terms"] = merged_exclusions
         state_changed = True
@@ -2295,6 +2433,83 @@ def run_genie_turn(
     def _run_tool(tool_name: str, args: Dict[str, Any]) -> Dict[str, Any]:
         nonlocal rec_restaurants, rec_dishes, order_preview, active_order
         eff_args = dict(args or {})
+        # Enforce turn-level final payable budget (GST + delivery) and FULL delivery ETA for BOTH Gemini & local paths
+        if msg_budget is not None:
+            if tool_name in {"search_restaurants", "get_menu"}:
+                eff_args.pop("max_price", None)
+                eff_args["max_total"] = msg_budget
+            elif tool_name == "add_to_cart" and eff_args.get("dish_id"):
+                try:
+                    dish_check = commerce.get_dish(db, user, str(eff_args["dish_id"]))
+                    qty_check = max(1, int(eff_args.get("quantity") or 1))
+                    payable = commerce.compute_payable_total(dish_check.price * qty_check)
+                    if payable > msg_budget + 1e-9:
+                        cheapest = commerce.find_cheapest_safe_option(
+                            db=db,
+                            user=user,
+                            city=user.city,
+                            veg_only=msg_veg_only,
+                            jain_only=effective_jain or None,
+                            min_spice=msg_min_spice,
+                            max_spice=msg_max_spice,
+                            max_eta_minutes=msg_max_eta,
+                            exclude_terms=merged_exclusions or None,
+                        )
+                        hint = ""
+                        if cheapest:
+                            hint = f" Cheapest safe option: {cheapest['dish_name']} at ₹{cheapest['total']:.2f} total (~{cheapest['eta_minutes']} min ETA)."
+                        blocked = {
+                            "ok": False,
+                            "code": "budget_exceeded",
+                            "error": (
+                                f"Blocked: '{dish_check.name}' comes to ₹{payable:.2f} total (incl. GST & delivery), "
+                                f"exceeding your ₹{msg_budget:.0f} budget.{hint}"
+                            ),
+                        }
+                        tool_trace.append(
+                            ToolTraceItem(
+                                tool=tool_name,
+                                arguments=eff_args,
+                                result_summary=f"Blocked (budget_exceeded): ₹{payable:.2f} > ₹{msg_budget:.0f}",
+                                ok=False,
+                                latency_ms=0.1,
+                            )
+                        )
+                        if on_event:
+                            on_event("tool_result", tool_trace[-1].model_dump())
+                        return blocked
+                except commerce.CommerceError:
+                    pass
+        if msg_max_eta is not None:
+            if tool_name in {"search_restaurants", "get_menu"}:
+                eff_args["max_eta_minutes"] = msg_max_eta
+            elif tool_name == "add_to_cart" and eff_args.get("dish_id"):
+                try:
+                    dish_check = commerce.get_dish(db, user, str(eff_args["dish_id"]))
+                    full_eta = dish_check.estimated_eta_minutes or 999
+                    if full_eta > msg_max_eta:
+                        blocked = {
+                            "ok": False,
+                            "code": "eta_exceeded",
+                            "error": (
+                                f"Blocked: '{dish_check.name}' has a full delivery ETA of ~{full_eta} min "
+                                f"(prep + travel), exceeding your {msg_max_eta} min limit."
+                            ),
+                        }
+                        tool_trace.append(
+                            ToolTraceItem(
+                                tool=tool_name,
+                                arguments=eff_args,
+                                result_summary=f"Blocked (eta_exceeded): ~{full_eta} min > {msg_max_eta} min",
+                                ok=False,
+                                latency_ms=0.1,
+                            )
+                        )
+                        if on_event:
+                            on_event("tool_result", tool_trace[-1].model_dump())
+                        return blocked
+                except commerce.CommerceError:
+                    pass
         if effective_jain:
             if tool_name == "search_restaurants":
                 eff_args["jain_only"] = True
@@ -2468,7 +2683,13 @@ def run_genie_turn(
         requires_hv_confirm = bool(local_out.get("requires_high_value_confirmation", False))
         session.context_state = local_out.get("state", session.context_state)
 
+    # Append short allergy safety note whenever an allergy is active (Gemini & local engine)
+    if normalize_allergens(user.allergens) and ALLERGY_DISCLAIMER.lower() not in (reply or "").lower():
+        reply = f"{reply.rstrip()}\n\n{ALLERGY_DISCLAIMER}"
+
     cart_data = commerce.view_cart(db, user).model_dump(mode="json")
+    updated_user_data = UserProfileOut.model_validate(user).model_dump(mode="json")
+    active_budget_val = msg_budget if msg_budget is not None else ((session.context_state or {}).get("budget") or user.budget)
 
     if on_event:
         # Stream reply in readable chunks for responsive UI
@@ -2518,6 +2739,8 @@ def run_genie_turn(
         cart=cart_data,
         order_preview=order_preview,
         active_order=active_order,
+        updated_user=updated_user_data,
+        active_budget=float(active_budget_val) if active_budget_val is not None else None,
         needs_clarification=needs_clarification,
         requires_confirmation=requires_confirmation,
         requires_high_value_confirmation=requires_hv_confirm,

@@ -441,6 +441,8 @@ export interface StreamCallbacks {
     needs_clarification?: boolean;
     requires_confirmation?: boolean;
     requires_high_value_confirmation?: boolean;
+    updated_user?: UserProfile | null;
+    active_budget?: number | null;
     latency_ms?: number;
   }) => void;
   onError?: (message: string) => void;

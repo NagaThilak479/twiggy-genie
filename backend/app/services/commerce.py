@@ -93,6 +93,11 @@ def _compute_totals(subtotal: float) -> tuple[float, float, float]:
     return tax, delivery_fee, total
 
 
+def compute_payable_total(subtotal: float) -> float:
+    """Return final payable total including GST and delivery fee."""
+    return _compute_totals(subtotal)[2]
+
+
 def _snapshot_hash(
     user_id: str,
     restaurant_id: str,
@@ -146,6 +151,7 @@ def _restaurant_to_out(
         estimated_eta_minutes=eta.eta_minutes,
         matching_dish_count=matching_dish_count,
         min_dish_price=min_dish_price,
+        min_dish_total=compute_payable_total(min_dish_price) if min_dish_price is not None else None,
         has_prompt_injection_flag=detect_prompt_injection(r.description),
     )
 
@@ -174,6 +180,7 @@ def _dish_to_out(d: Dish, r: Restaurant, user: User) -> DishOut:
         prep_minutes=d.prep_minutes,
         rating=d.rating,
         estimated_eta_minutes=eta.eta_minutes,
+        estimated_total=compute_payable_total(d.price),
         eligible_for_user=safe,
         ineligible_reason=reason,
     )
@@ -188,6 +195,7 @@ def search_restaurants(
     veg_only: Optional[bool] = None,
     jain_only: Optional[bool] = None,
     max_price: Optional[float] = None,
+    max_total: Optional[float] = None,
     max_price_band: Optional[int] = None,
     min_rating: Optional[float] = None,
     max_eta_minutes: Optional[int] = None,
@@ -278,6 +286,8 @@ def search_restaurants(
                     continue
             if max_price is not None and d.price > max_price:
                 continue
+            if max_total is not None and compute_payable_total(d.price) > max_total + 1e-9:
+                continue
             if min_spice is not None and d.spice_level < min_spice:
                 continue
             if max_spice is not None and d.spice_level > max_spice:
@@ -296,7 +306,7 @@ def search_restaurants(
 
         if q_lower and not rest_text_match and not matching_dishes:
             continue
-        if (veg_only or jain_only or max_price is not None or min_spice is not None or max_spice is not None or max_eta_minutes is not None or compiled_exclusions) and not matching_dishes:
+        if (veg_only or jain_only or max_price is not None or max_total is not None or min_spice is not None or max_spice is not None or max_eta_minutes is not None or compiled_exclusions) and not matching_dishes:
             continue
         if respect_user_profile and not matching_dishes and r.dishes:
             continue
@@ -326,6 +336,7 @@ def search_restaurants(
             "veg_only": veg_only,
             "jain_only": jain_only,
             "max_price": max_price,
+            "max_total": max_total,
             "max_price_band": max_price_band,
             "min_rating": min_rating,
             "max_eta_minutes": max_eta_minutes,
@@ -338,6 +349,92 @@ def search_restaurants(
     )
 
 
+def find_cheapest_safe_option(
+    db: Session,
+    user: User,
+    *,
+    city: Optional[str] = None,
+    veg_only: Optional[bool] = None,
+    jain_only: Optional[bool] = None,
+    min_spice: Optional[int] = None,
+    max_spice: Optional[int] = None,
+    max_eta_minutes: Optional[int] = None,
+    exclude_terms: Optional[List[str]] = None,
+    open_only: bool = True,
+) -> Optional[Dict[str, Any]]:
+    """Find the lowest payable-total safe dish matching non-budget constraints.
+
+    First respects max_eta_minutes (full delivery ETA); if none fit within ETA,
+    falls back to any ETA so the caller can honestly report the cheapest safe option.
+    """
+    effective_city = city.strip() if city else (user.city.strip() if user.city else None)
+    stmt = select(Restaurant).options(joinedload(Restaurant.dishes))
+    if effective_city and effective_city.lower() != "all":
+        stmt = stmt.where(Restaurant.city.ilike(effective_city))
+    if open_only:
+        stmt = stmt.where(Restaurant.is_open.is_(True))
+    restaurants = db.scalars(stmt).unique().all()
+
+    effective_diet = user.diet
+    if jain_only:
+        effective_diet = "jain"
+    elif veg_only and normalize_diet(effective_diet) not in {"jain", "veg"}:
+        effective_diet = "veg"
+    compiled_exclusions = compile_exclusion_patterns(exclude_terms) if exclude_terms else []
+
+    candidates_in_eta: List[Dict[str, Any]] = []
+    candidates_any_eta: List[Dict[str, Any]] = []
+
+    for r in restaurants:
+        u_lat, u_lng = get_user_coordinates(user.lat, user.lng, user.city, r.lat, r.lng)
+        for d in r.dishes:
+            safe, _ = check_dish_safety(
+                user_diet=effective_diet,
+                user_allergens=user.allergens,
+                dish_veg_type=d.veg_type,
+                dish_jain_friendly=d.jain_friendly,
+                dish_allergens=d.allergens,
+                dish_name=d.name,
+            )
+            if not safe:
+                continue
+            if min_spice is not None and d.spice_level < min_spice:
+                continue
+            if max_spice is not None and d.spice_level > max_spice:
+                continue
+            if compiled_exclusions:
+                ex_ok, _ = check_dish_exclusions(d.name, None, compiled_patterns=compiled_exclusions)
+                if not ex_ok:
+                    continue
+            eta = estimate_eta(r.lat, r.lng, u_lat, u_lng, prep_minutes=d.prep_minutes)
+            tax, delivery_fee, total = _compute_totals(d.price)
+            entry = {
+                "dish_id": d.id,
+                "dish_name": d.name,
+                "restaurant_id": r.id,
+                "restaurant_name": r.name,
+                "price": round(d.price, 2),
+                "tax": tax,
+                "delivery_fee": delivery_fee,
+                "total": total,
+                "spice_level": d.spice_level,
+                "eta_minutes": eta.eta_minutes,
+                "prep_minutes": eta.prep_minutes,
+                "travel_minutes": eta.travel_minutes,
+            }
+            candidates_any_eta.append(entry)
+            if max_eta_minutes is None or eta.eta_minutes <= max_eta_minutes:
+                candidates_in_eta.append(entry)
+
+    pool = candidates_in_eta or candidates_any_eta
+    if not pool:
+        return None
+    pool.sort(key=lambda x: (x["total"], x["eta_minutes"]))
+    best = dict(pool[0])
+    best["within_eta"] = bool(max_eta_minutes is None or best["eta_minutes"] <= max_eta_minutes)
+    return best
+
+
 def get_menu(
     db: Session,
     user: User,
@@ -345,6 +442,8 @@ def get_menu(
     only_eligible: bool = False,
     query: Optional[str] = None,
     max_price: Optional[float] = None,
+    max_total: Optional[float] = None,
+    max_eta_minutes: Optional[int] = None,
     min_spice: Optional[int] = None,
     max_spice: Optional[int] = None,
     exclude_terms: Optional[List[str]] = None,
@@ -388,6 +487,10 @@ def get_menu(
         if q_lower and q_lower not in d.name.lower():
             continue
         if max_price is not None and d.price > max_price:
+            continue
+        if max_total is not None and (dto.estimated_total or compute_payable_total(d.price)) > max_total + 1e-9:
+            continue
+        if max_eta_minutes is not None and (dto.estimated_eta_minutes or 999) > max_eta_minutes:
             continue
         if min_spice is not None and d.spice_level < min_spice:
             continue

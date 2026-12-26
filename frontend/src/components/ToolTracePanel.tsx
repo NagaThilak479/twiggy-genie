@@ -102,16 +102,16 @@ export const ToolTracePanel: React.FC<Props> = ({ traces, streaming = false, act
   const Icon = summary.isSafety && !(streaming && activeStatus) ? ShieldCheck : Sparkles;
 
   return (
-    <div className="mb-2.5 rounded-xl border border-[#EDE6DC] bg-[#FAF7F2] overflow-hidden">
+    <div className="mb-2.5 rounded-xl border border-[#D4DFD6] bg-[#FAF6EE] overflow-hidden">
       <button
         type="button"
         onClick={() => dedupedSteps.length > 0 && setOpen((o) => !o)}
-        className={`w-full flex items-center justify-between px-3 py-1.5 text-[11px] font-medium text-[#5A544E] transition ${
-          dedupedSteps.length > 0 ? 'hover:bg-[#F3EDE4] cursor-pointer' : 'cursor-default'
+        className={`w-full flex items-center justify-between px-3 py-1.5 text-[11px] font-medium text-[#1B120C] transition ${
+          dedupedSteps.length > 0 ? 'hover:bg-[#EFEAE0] cursor-pointer' : 'cursor-default'
         }`}
       >
         <span className="inline-flex items-center gap-1.5 min-w-0">
-          <Icon className={`h-3.5 w-3.5 shrink-0 text-[#FF5A1F] ${streaming && activeStatus ? 'animate-pulse' : ''}`} />
+          <Icon className={`h-3.5 w-3.5 shrink-0 text-[#15803D] ${streaming && activeStatus ? 'animate-pulse' : ''}`} />
           <span className="truncate">{displayLabel}</span>
         </span>
         {dedupedSteps.length > 0 &&

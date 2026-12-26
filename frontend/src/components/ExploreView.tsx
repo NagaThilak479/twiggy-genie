@@ -53,6 +53,7 @@ export const ExploreView: React.FC<Props> = ({ user, onAddToCart, initialCuisine
   const [selectedMenu, setSelectedMenu] = useState<MenuResponse | null>(null);
   const [menuLoading, setMenuLoading] = useState(false);
   const [onlyEligible, setOnlyEligible] = useState(false);
+  const [addedDishId, setAddedDishId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ msg: string; ok: boolean } | null>(null);
 
   const showToast = (msg: string, ok: boolean) => {
@@ -121,6 +122,8 @@ export const ExploreView: React.FC<Props> = ({ user, onAddToCart, initialCuisine
   const handleAdd = async (d: Dish) => {
     try {
       await onAddToCart(d);
+      setAddedDishId(d.id);
+      window.setTimeout(() => setAddedDishId((cur) => (cur === d.id ? null : cur)), 420);
       showToast(`Added ${d.name} to cart`, true);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Blocked by safety guardrail', false);
@@ -215,11 +218,12 @@ export const ExploreView: React.FC<Props> = ({ user, onAddToCart, initialCuisine
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-            {selectedMenu.dishes.map((d) => (
+            {selectedMenu.dishes.map((d, idx) => (
               <div
                 key={d.id}
-                className={`rounded-2xl border p-4 bg-white flex flex-col justify-between gap-3 transition ${
-                  d.eligible_for_user ? 'border-[#E7E9EE] hover:border-[#FF5A1F]/40' : 'border-rose-100 bg-rose-50/20 opacity-85'
+                style={{ animationDelay: `${Math.min(idx, 8) * 35}ms` }}
+                className={`animate-card-enter rounded-2xl border p-4 bg-white flex flex-col justify-between gap-3 transition ${
+                  d.eligible_for_user ? 'border-[#E6DFD2] hover:border-[#15803D]/50' : 'border-rose-100 bg-rose-50/20 opacity-85'
                 }`}
               >
                 <div>
@@ -261,8 +265,10 @@ export const ExploreView: React.FC<Props> = ({ user, onAddToCart, initialCuisine
                     type="button"
                     onClick={() => handleAdd(d)}
                     className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                      addedDishId === d.id ? 'animate-cart-pop ' : ''
+                    }${
                       d.eligible_for_user && selectedMenu.restaurant.is_open
-                        ? 'bg-[#FF5A1F] hover:bg-[#E04610] text-white'
+                        ? 'bg-[#15803D] hover:bg-[#14532D] text-white'
                         : 'bg-[#F3F4F6] text-[#6B7280] hover:bg-rose-50 hover:text-rose-700'
                     }`}
                     title="Attempt to add (guardrails enforce safety on backend)"
@@ -448,7 +454,8 @@ export const ExploreView: React.FC<Props> = ({ user, onAddToCart, initialCuisine
                   key={r.id}
                   type="button"
                   onClick={() => openMenu(r)}
-                  className="group text-left rounded-2xl overflow-hidden border border-[#E7E9EE] bg-white hover:border-[#FF5A1F]/60 hover:-translate-y-0.5 hover:shadow-lg transition-all duration-200 flex flex-col cursor-pointer"
+                  style={{ animationDelay: `${Math.min(idx, 8) * 35}ms` }}
+                  className="animate-card-enter group text-left rounded-2xl overflow-hidden border border-[#E6DFD2] bg-white hover:border-[#15803D]/60 hover:-translate-y-0.5 hover:shadow-lg transition-all duration-200 flex flex-col cursor-pointer"
                 >
                   <div className="relative h-36 w-full overflow-hidden bg-[#14151A]">
                     <img

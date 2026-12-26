@@ -56,7 +56,7 @@ export const CartPanel: React.FC<Props> = ({
     <aside className="flex flex-col h-full bg-white border-l border-[#E7E9EE]">
       <div className="px-5 py-4 border-b border-[#E7E9EE] flex items-center justify-between">
         <div className="flex items-center gap-2.5">
-          <div className="h-8 w-8 rounded-lg bg-[#FFF2EC] text-[#FF5A1F] flex items-center justify-center">
+          <div className={`h-8 w-8 rounded-lg bg-[#ECFDF3] border border-[#BBF7D0] text-[#15803D] flex items-center justify-center ${hasItems ? 'animate-cart-pop' : ''}`} key={cart?.item_count ?? 0}>
             <ShoppingBag className="h-4 w-4" />
           </div>
           <div>
@@ -270,7 +270,7 @@ export const CartPanel: React.FC<Props> = ({
                 type="button"
                 onClick={handlePreview}
                 disabled={busy || cart.restaurant_is_open === false}
-                className="w-full py-2.5 rounded-xl bg-[#14151A] hover:bg-[#262933] text-white text-xs font-bold transition disabled:opacity-50 cursor-pointer"
+                className="w-full py-2.5 rounded-xl bg-[#1B120C] hover:bg-[#14532D] text-[#FEF9C3] text-xs font-bold transition disabled:opacity-50 cursor-pointer"
               >
                 {busy ? 'Validating & Generating Preview...' : 'Preview Order & Get Confirmation ID'}
               </button>

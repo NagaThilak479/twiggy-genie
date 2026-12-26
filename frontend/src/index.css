@@ -3,14 +3,18 @@
 @theme {
   --font-sans: "Inter", system-ui, -apple-system, sans-serif;
   --font-display: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
-  --color-brand: #ff5a1f;
-  --color-brand-dark: #e04610;
-  --color-brand-soft: #fff2ec;
-  --color-ink: #14151a;
-  --color-muted: #646978;
+  --color-brand: #d97706;
+  --color-brand-dark: #b45309;
+  --color-brand-soft: #fef9c3;
+  --color-leaf: #15803d;
+  --color-leaf-deep: #14532d;
+  --color-turmeric: #eab308;
+  --color-wood: #1b120c;
+  --color-ink: #1b120c;
+  --color-muted: #5c5349;
   --color-surface: #ffffff;
-  --color-canvas: #f7f7f5;
-  --color-border-subtle: #e7e9ee;
+  --color-canvas: #faf6ee;
+  --color-border-subtle: #e6dfd2;
 }
 
 * {
@@ -94,11 +98,108 @@ body,
   will-change: transform;
 }
 
+@keyframes introLeafUnroll {
+  0% {
+    clip-path: inset(0 100% 0 0);
+    opacity: 0.3;
+    transform: scale(0.95);
+  }
+  100% {
+    clip-path: inset(0 0% 0 0);
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.intro-leaf-unroll {
+  animation: introLeafUnroll 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes introDishPop {
+  0% {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.7);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(2px) scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.intro-dish {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: introDishPop 0.38s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+}
+
+@keyframes cityMarquee {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-city-marquee {
+  display: flex;
+  width: max-content;
+  animation: cityMarquee 26s linear infinite;
+}
+
+.animate-city-marquee:hover {
+  animation-play-state: paused;
+}
+
+@keyframes cardEnter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-card-enter {
+  animation: cardEnter 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes cartPop {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.animate-cart-pop {
+  animation: cartPop 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-float,
   .animate-fade-up,
-  .typing-dot {
+  .typing-dot,
+  .intro-leaf-unroll,
+  .intro-dish,
+  .animate-city-marquee,
+  .animate-card-enter,
+  .animate-cart-pop {
     animation: none !important;
+    opacity: 1 !important;
+    clip-path: none !important;
+    transform: none !important;
   }
 }
 

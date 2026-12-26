@@ -32,9 +32,10 @@ flowchart LR
 
 ## 2. Frontend Architecture
 
-- **Public Landing (`/`):** `LandingPage.tsx` with `FloatingFoodHero` and GSAP `DishOrbitCarousel`.
+- **Public Landing (`/`):** `LandingPage.tsx` styled in a cohesive South Indian theme (banana-leaf green `#14532D`/`#15803D`, turmeric `#EAB308`, dark wood `#1B120C`, warm cream `#FAF6EE`), featuring a skippable `< 2s` inline-SVG `BananaLeafIntro.tsx` (`sessionStorage`, `prefers-reduced-motion`), `FloatingFoodHero`, a scrolling **6-city ticker** (`Bengaluru`, `Mumbai`, `Delhi`, `Hyderabad`, `Chennai`, `Pune`), and GSAP `DishOrbitCarousel`.
 - **Customer Navigation:** Strictly `Home`, `Explore`, `My Orders`, `Profile`, plus `Ask Genie` shortcut.
-- **Order Tracking (`#track/<order_id>`):** `OrderTrackingView.tsx` using **Leaflet + OpenStreetMap** with Restaurant, Customer, and smoothly gliding Courier markers (`requestAnimationFrame` lerp), solid completed + dashed remaining route polylines, 7-stage progress timeline, SSE reconnect (`subscribeTrackingSSE`), and explicit **`DEMO SIMULATION`** vs **`LIVE GPS`** badges.
+- **UI Polish & Animations:** Pure CSS keyframes in `index.css` (`introLeafUnroll`, `introDishPop`, `cityMarquee`, `cardEnter`, `cartPop`) paused cleanly under `prefers-reduced-motion`; `ExploreView.tsx` card entrance & add-to-cart bounce; `CartPanel.tsx` cart badge bounce; `OrdersView.tsx` 5-stage progress timeline; clear `ToolTracePanel.tsx` customer-friendly trace pill. Responsive down to `360px` width.
+- **Order Tracking (`#track/<order_id>`):** `OrderTrackingView.tsx` using **Leaflet + CartoDB Voyager** street tiles with Restaurant, Customer, and smoothly gliding Courier markers (`requestAnimationFrame` lerp), solid completed + dashed remaining route polylines, 7-stage progress timeline, SSE reconnect (`subscribeTrackingSSE`), and explicit **`DEMO SIMULATION`** vs **`LIVE GPS`** badges.
 - **Protected Developer Routes (`#dev/mcp`, `#dev/live`):** `McpInspectorView.tsx` and `LiveTestingView.tsx`, gated on `user.role in {"developer", "admin"}` (`403 Access Restricted` for customers).
 
 ## 3. Database Schema (`app/models/entities.py`)
@@ -49,26 +50,32 @@ Portable across PostgreSQL (Neon pooler compatible via `prepare_threshold=None`)
 - `orders`, `order_items`, `order_status_events`: immutable order snapshot, `delivery_partner_id`, `delivery_partner_name`, lifecycle events
 - `delivery_locations`: `order_id`, `partner_id`, `lat`, `lng`, `source` (`LIVE_GPS` | `DEMO_SIMULATION`), `recorded_at`
 - `revoked_tokens`: `jti`, `user_id`, `expires_at`, `revoked_at` (immediate logout revocation synced across REST & `/mcp`, with DB fallback across serverless instances)
-- `chat_sessions`, `chat_messages`: multi-turn conversation history and `context_state` (persisted `city`, `budget`, `cuisine`, `pending_query`, `pending_cuisine`, `pending_wants_mutation`, `last_added_dish_id`, `last_recommended_dishes`, `pending_confirmation_id`)
+- `chat_sessions`, `chat_messages`: multi-turn conversation history and `context_state` (persisted `city`, `budget`, `cuisine`, `excluded_terms`, `pending_query`, `pending_cuisine`, `pending_wants_mutation`, `last_added_dish_id`, `last_recommended_dishes`, `pending_confirmation_id`)
 - `monitoring_runs`, `monitoring_events`: user-isolated redacted observability log for SSE replay
 
 `init_db()` runs `Base.metadata.create_all()` plus idempotent additive column upgrades (`_ensure_schema_columns`).
 
 ## 4. Production Hosting (Vercel Services + Neon PostgreSQL)
 
-- **Root config:** `vercel.json` defines `services.frontend` (`frontend/`, Vite) and `services.backend` (`backend/`, FastAPI `app.main:app`, Fluid Compute `300s` maxDuration).
+- **Root config:** `vercel.json` defines `services.frontend` (`frontend/`, Vite) and `services.backend` (`backend/`, FastAPI `app.main:app`, Fluid Compute `300s` maxDuration, `regions: ["sin1"]` co-located with Neon PostgreSQL in Singapore).
 - **Path-preserving rewrites:** `/api/*`, `/mcp`, `/mcp/*`, `/health`, `/docs`, `/redoc`, and `/openapi.json` route to `backend`; all other paths route to `frontend`.
 - **Database seeding:** `dataset/twiggy_genie_v1/` sits outside `services.backend.root`, so Neon PostgreSQL is seeded **once** via `python backend/scripts/seed_db.py` (idempotent, `pg_advisory_xact_lock(728194021)`) and production runs with `AUTO_SEED=false`.
 - **Serverless limitations:** `TrackingHub`, `_ObservabilityHub`, and `rate_limiter` are process-local (events replay from Neon on SSE reconnect via `after_id` / `Last-Event-ID`). Background daemon threads (`start_demo_simulation` `action: "start"`, background eval runs) may freeze after an HTTP response completes on Vercel Functions; synchronous `action: "step"` demo updates and single-turn `/api/agent/chat` persist cleanly.
 
 ## 5. Gemini & Modular LLM Integration (`app/agent/llm_provider.py`)
 
-- Supports **Gemini** (`gemini-4-hydrogen` / `gemini-2.0-flash`), **OpenAI**, **Anthropic**, and deterministic **`local_rule_engine`**.
-- Uses bounded exponential backoff with jitter for HTTP `429` and `503`, honors `Retry-After`, **fails fast** when server `Retry-After` exceeds the interactive cap (`20s`), and clamps per-call read timeouts to remaining turn deadline (`75s`).
+- Supports **Gemini** (`gemini-flash-lite-latest` primary with `gemini-3.5-flash-lite` failover via `LLM_FALLBACK_MODELS`), **OpenAI**, **Anthropic**, and deterministic **`local_rule_engine`**.
+- Uses bounded exponential backoff with jitter for HTTP `429` and `503` (`GEMINI_MAX_RETRIES=2`, `GEMINI_BASE_BACKOFF_SECONDS=1.2`), honors `Retry-After`, **fails fast** when server `Retry-After` exceeds the interactive cap (`20s`), and clamps per-call read timeouts to remaining turn deadline (`40s`).
+- Compacts tool payloads (`_compact_tool_result_for_llm()` — caps at `8` restaurants / `12` dishes, omits false/empty flags) and tightens `build_system_prompt()` to cut token cost and latency (`7,330 → 5,981` avg input tokens, `10.3s → 9.3s` avg turn latency in the 40-intent live eval).
 - Tracks real token counts and estimated cost (preserving partial tokens/cost on mid-loop failure).
 - **Mutation safety:** If a mutating tool (`add_to_cart`, `place_order`, `cancel_order`) succeeded before a mid-turn LLM failure, it never retries or falls back into duplicate mutations.
 - **Strict attribution:** Fallbacks are explicitly flagged (`fallback_used=True`, `fallback_reason`) and never counted as live Gemini successes.
 - `build_system_prompt()` injects live cart contents and saved conversation state (read-only) so the LLM maintains accurate multi-turn context without hallucinating dish IDs.
+- **Agentic slot & multi-turn handling (`app/agent/genie.py`):**
+  - Persists chat-stated allergies (`extract_chat_allergens()`) straight into `user.allergens` before LLM/tool calls; answers recall questions directly from `user.allergens`.
+  - Persists user dish exclusions (`extract_exclusions()`) in `session.context_state["excluded_terms"]` and enforces them hard inside `_run_tool()`, `commerce.py`, and MCP tools.
+  - Parses multi-item orders (`_parse_multi_item_order()`), group portions (`_detect_group_portion_request()`), named cart quantity edits (`_extract_explicit_qty_change()`), Hinglish quick/spicy/budget cues (`_extract_eta()`, `NON_DISH_TOKENS`), and negated open-restaurant discovery.
+  - Sets `needs_clarification=True` when live LLM responses ask a clarifying question without an active preview/order.
 
 ## 6. Authentication & Authorization
 
@@ -88,7 +95,8 @@ Portable across PostgreSQL (Neon pooler compatible via `prepare_threshold=None`)
 ## 8. Safety Guardrails (`app/guardrails/safety.py`)
 
 - **Diet:** strict `veg`, `jain` (`jain_friendly==True`), `eggetarian`, `nonveg`; missing/unknown metadata rejected conservatively.
-- **Allergens:** canonical alias normalization; rejects `None`, uncertainty tokens (`unknown`, `may_contain`, `traces`, `n/a`, `?`), and allergen keywords hidden in `dish_name` (plus optional `dish_description`), ignoring explicit negations (`peanut-free`).
+- **Allergens:** canonical alias normalization (including dairy derivatives such as `paneer`, `curd`, `dahi`, `yogurt`, `malai`, `ghee`, `butter`, `khoya`, `lassi`, `raita`, `kheer`, `rasmalai`, `gulab_jamun`, `doodh` + Hindi allergen terms); rejects `None`, uncertainty tokens (`unknown`, `may_contain`, `traces`, `n/a`, `?`), and allergen keywords hidden in `dish_name` (plus optional `dish_description`), ignoring explicit negations (`peanut-free`).
+- **Exclusions:** general `check_dish_exclusions()` blocks user-excluded terms (`no X`, `without X`, `X nahi chahiye`, `bina X`) across search, menu, cart, preview, and placement.
 - **Budget:** enforced across cart preview/placement; Genie never silently passes `override_budget=True`.
 - **Prompt Injection & Secret Exfiltration:** untrusted descriptions sanitized and excluded from search matching; Genie refuses prompt/API-key/credential extraction requests without invoking tools.
 

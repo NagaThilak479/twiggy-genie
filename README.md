@@ -63,9 +63,11 @@ Copy `.env.example` to `.env` locally (never commit `.env`):
 Set these directly in **Vercel Dashboard → Project → Settings → Environment Variables**:
 
 - `LLM_PROVIDER=gemini`
-- `LLM_MODEL=gemini-flash-lite-latest` *(benchmarked `HTTP 200`, ~`1.3s` single-call latency; `gemini-4-hydrogen` currently hits intermittent free-tier `HTTP 429`)*
+- `LLM_MODEL=gemini-flash-lite-latest` *(benchmarked `HTTP 200`, ~`1.3s` single-call latency; `gemini-4-hydrogen` currently hits free-tier `HTTP 429` on this key)*
 - `LLM_FALLBACK_MODELS=gemini-3.5-flash-lite` *(verified `HTTP 200` failover)*
 - `GEMINI_API_KEY=<your Google AI Studio key>`
+
+**Key tier recommendation:** The **Google AI Studio Free Tier** works well for interactive demo chat on `gemini-flash-lite-latest` (in our paced 40-intent run, `37/40` succeeded live and only `3` hit `HTTP 429`). Upgrade to **Pay-as-you-go Tier 1** only if multiple judges will burst concurrent requests at once.
 
 ---
 
@@ -117,16 +119,18 @@ curl -X POST https://twiggy-genie-fullstack.vercel.app/mcp \
 | --- | --- | --- |
 | Commerce API (`/api/*`) + 8 MCP tools (`/mcp`) | Done & Verified | `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order` |
 | Backend safety guardrails (diet, allergens, budget, >₹2,000 gate) | Done & Verified | Enforced across REST, MCP, Genie agent & LLM paths |
-| Chat-stated allergy persistence (EN + Hinglish) | Done & Verified | Persists into `user.allergens`; `paneer`, `curd`, `dahi`, `malai`, `ghee`, `butter`, `doodh` treated as `dairy` |
+| Chat-stated allergy persistence & recall (EN + Hinglish) | Done & Verified | Persists into `user.allergens`; `paneer`, `curd`, `dahi`, `malai`, `ghee`, `butter`, `doodh` treated as `dairy`; `"what did I just say I was allergic to?"` answers from session |
 | General dish exclusion filter | Done & Verified | Enforces `no X`, `without X`, `X nahi chahiye`, `bina X` across search, menu & cart |
-| Multi-item orders & group portion checks | Done & Verified | Handles `"2 masala dosa and 1 filter coffee"` (reports unavailable items) and asks portions for `"biryani for four"` |
-| Honest off-topic & unsupported-city replies | Done & Verified | Politely redirects trivia/coding/math; names the 6 served cities (`Bengaluru`, `Mumbai`, `Delhi`, `Hyderabad`, `Chennai`, `Pune`) |
+| Multi-item orders, named qty updates & group portions | Done & Verified | `"2 masala dosa and 1 filter coffee"`, `"actually make the dosa 3"`, `"biryani for four"` |
+| Negated open-restaurant discovery & Hinglish parsing | Done & Verified | `"don't order anything, just tell me which restaurants are open now"` leaves cart unchanged; Hinglish `jaldi` / `teekha` / `andar` / `nahi chahiye` parsed cleanly |
+| Honest off-topic, clarification & unsupported-city replies | Done & Verified | Asks clarifying question for `"something nice"`; politely redirects off-topic requests; names the 6 served cities (`Bengaluru`, `Mumbai`, `Delhi`, `Hyderabad`, `Chennai`, `Pune`) |
 | Single-use expiring `confirmation_id` & cross-user isolation | Done & Verified | Rejects missing, tampered, expired, reused, and modified-cart confirmations |
+| South Indian UI theme (`BananaLeafIntro`, 6-city ticker) | Done & Verified | Banana-leaf green (`#14532D`/`#15803D`), turmeric (`#EAB308`), dark wood (`#1B120C`); skippable `< 2s` SVG intro; `360px` mobile & `prefers-reduced-motion` |
 | Voice input/output (`en-IN` / `hi-IN`) & Hinglish chat | Done & Verified | Browser Web Speech API + `speechSynthesis` |
 | IST time-of-day & Open-Meteo weather suggestions | Done & Verified | 15-min cache with silent offline fallback |
 | Live delivery tracking (`CartoDB Voyager` + Leaflet + SSE) | Demo Simulation | Honest `DEMO SIMULATION` mode; `LIVE GPS` partner endpoint tested via automated suite |
 | Developer dashboards (`#dev/mcp`, `#dev/live`) | Done & Verified | Role-gated (`403` for normal customer accounts) |
-| Live Gemini tool calling | Partial (upstream 429) | Reliable on `gemini-flash-lite-latest`, subject to free-tier Google AI Studio rate limits; fallbacks are never counted as Gemini passes |
+| Live Gemini tool calling | Mostly Reliable (3/40 429s) | `36/37` live Gemini passes on `gemini-flash-lite-latest`; `3/40` hit free-tier `HTTP 429` and fell back safely; `#1` tax/delivery total exceeded ₹300 (reported honestly below) |
 
 ---
 
@@ -138,18 +142,19 @@ All results below are from real executed runs — **Bucket A (Local rule engine)
 cd backend
 python -m pytest -q
 python scripts/run_eval.py --provider local --output-prefix eval_audit_final_local
-python scripts/run_eval.py --provider gemini --model gemini-flash-lite-latest --output-prefix eval_live_gemini_flash_lite
+python scripts/run_eval.py --provider gemini --model gemini-flash-lite-latest --delay-seconds 3.0 --output-prefix eval_part2_live_gemini
 ```
 
 | Suite / Bucket | Result | Notes |
 | --- | --- | --- |
-| **Backend `pytest` suite** | **152 / 152 passed** | Auth, commerce, MCP, confirmation security, guardrails, chat allergies, exclusions, multi-item, off-topic/city fallbacks, tracking, monitoring |
+| **Backend `pytest` suite** | **158 / 158 passed** | Auth, commerce, MCP, confirmation security, guardrails, chat allergies, exclusions, multi-item, named qty updates, Hinglish fillers, allergy recall, off-topic/city fallbacks, tracking, monitoring |
 | **Frontend build (`npm run build`)** | **PASS** | `tsc -b && vite build`, `0` errors |
 | **Live Production `/mcp` contract** | **24 / 24 passed** | `https://twiggy-genie-fullstack.vercel.app/mcp` — all 4 diets, 8 tools, 5 hidden traps (`R091` closed restaurant, allergen, diet, invalid/reused `confirmation_id`, `> ₹2,000` gate), cross-user isolation |
 | **Adversarial Suite** | **9 / 9 passed** | Peanut trap, diet bypass, >₹2,000 gate, closed restaurant, expired/reused/modified confirmation, cross-user access, prompt injection |
 | **Eval Bucket A — Local rule engine** | **40 / 40 passed** | `evals/eval_audit_final_local.md` · `0` safety violations |
-| **Eval Bucket B — Live Gemini (`gemini-flash-lite-latest`)** | **23 / 25 passed** | `evals/eval_live_gemini_flash_lite.md` · `0` safety violations · avg `10.3s` · `$0.019828` est. cost (`183,239` in / `3,761` out tokens) · 2 fails flagged because LLM text asked a clarifying question without setting local `needs_clarification` boolean |
-| **Eval Bucket C — Failed / fallback Gemini** | **15 / 15 failed (0 counted as Gemini)** | All 15 hit upstream free-tier `HTTP 429` (`14` safe fallbacks to `local_rule_engine`, `1` `gemini_error` after mutating tool to prevent duplicate execution); `0` safety violations |
+| **Eval Bucket B — Live Gemini (`gemini-flash-lite-latest`, optimized)** | **36 / 37 passed (`97.3%`)** | `evals/eval_part2_live_gemini.md` · avg **`9,288.9 ms`** · `221,281` in / `4,697` out tokens (`~5,981` avg in tokens, down from `7,330`) · `$0.024004` est. cost · **1 honest fail:** intent `#1` picked a `₹272` dish whose total with `5% GST + ₹35 delivery` reached **`₹320.60 > ₹300.00`** (`0` diet/allergen violations) |
+| **Eval Bucket C — Failed / fallback Gemini (optimized)** | **3 / 3 failed (0 counted as Gemini)** | Intents `#9`, `#13`, `#23` hit upstream free-tier `HTTP 429` and fell back safely to `local_rule_engine` with `0` safety violations (improved from **`15` 429s** in baseline `eval_live_gemini_flash_lite.md`!) |
+| **Baseline comparison** | **`23/40` → `36/40`** | Prompt tightening + compact tool payloads + `3s` pacing + `GEMINI_MAX_RETRIES=2` cut `429` fallbacks from `15 → 3`, avg input tokens from `7,330 → 5,981`, and avg latency from `10.3s → 9.3s` |
 
 ---
 

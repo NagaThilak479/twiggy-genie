@@ -236,6 +236,7 @@ def get_menu(
     min_spice: Optional[int] = None,
     max_spice: Optional[int] = None,
     exclude: Optional[str] = None,
+    veg_only: Optional[bool] = None,
     jain_only: Optional[bool] = None,
 ) -> Dict[str, Any]:
     def _run(db, user):
@@ -252,6 +253,7 @@ def get_menu(
             min_spice=min_spice,
             max_spice=max_spice,
             exclude_terms=ex_list,
+            veg_only=veg_only,
             jain_only=jain_only,
         )
         data = res.model_dump(mode="json")
@@ -263,6 +265,7 @@ def get_menu(
                 user=user,
                 restaurant_id=restaurant_id,
                 only_eligible=True,
+                veg_only=veg_only,
                 jain_only=jain_only,
             )
             cheapest = sorted(full_menu.dishes, key=lambda d: d.price)[:3]
@@ -290,7 +293,7 @@ def get_menu(
     return _with_authenticated_user(
         _run,
         tool_name="get_menu",
-        tool_args={"restaurant_id": restaurant_id, "only_eligible": only_eligible, "query": query, "max_price": max_price, "max_total": max_total, "max_eta_minutes": max_eta_minutes, "min_spice": min_spice, "max_spice": max_spice, "jain_only": jain_only},
+        tool_args={"restaurant_id": restaurant_id, "only_eligible": only_eligible, "query": query, "max_price": max_price, "max_total": max_total, "max_eta_minutes": max_eta_minutes, "min_spice": min_spice, "max_spice": max_spice, "veg_only": veg_only, "jain_only": jain_only},
     )
 
 
@@ -505,6 +508,7 @@ def get_mcp_tool_definitions() -> List[Dict[str, Any]]:
                         "max_eta_minutes": {"type": "integer", "description": "Maximum FULL delivery ETA in minutes (prep + travel)."},
                         "min_spice": {"type": "integer", "minimum": 0, "maximum": 5},
                         "max_spice": {"type": "integer", "minimum": 0, "maximum": 5},
+                        "veg_only": {"type": "boolean", "description": "When true, return only vegetarian/Jain dishes."},
                         "jain_only": {"type": "boolean", "description": "When true, return only verified Jain-friendly vegetarian dishes."},
                     },
                     "required": ["restaurant_id"],

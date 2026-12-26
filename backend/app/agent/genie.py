@@ -26,6 +26,7 @@ from app.observability.events import (
 from app.guardrails.safety import (
     check_diet_compatibility,
     check_dish_exclusions,
+    check_dish_safety,
     detect_prompt_injection,
     extract_chat_allergens,
     extract_exclusions,
@@ -45,6 +46,75 @@ from app.services.context import get_contextual_suggestions
 ALLERGY_DISCLAIMER = "Sides like chutney may contain it. Please confirm with the restaurant."
 
 _DIET_STRICTNESS = {"nonveg": 0, "eggetarian": 1, "veg": 2, "jain": 3}
+
+_CURLY_APOSTROPHE_TRANS = str.maketrans({
+    "\u2018": "'",
+    "\u2019": "'",
+    "\u201a": "'",
+    "\u201b": "'",
+    "\u2032": "'",
+    "\u02bc": "'",
+})
+
+
+def _normalize_apostrophes(text: Optional[str]) -> str:
+    """Normalize typographic/curly apostrophes (e.g. iOS 'I’m') to ASCII straight apostrophe."""
+    if not text:
+        return ""
+    return text.translate(_CURLY_APOSTROPHE_TRANS)
+
+
+def _filter_dish_cards(
+    dishes: List[Dict[str, Any]],
+    *,
+    diet: str,
+    allergens: List[str],
+    max_total: Optional[float] = None,
+    max_eta_minutes: Optional[int] = None,
+    exclude_terms: Optional[List[str]] = None,
+    veg_only: bool = False,
+    jain_only: bool = False,
+) -> List[Dict[str, Any]]:
+    """Filter dish cards by this turn's diet, allergies, exclusions, payable total, and full ETA.
+
+    Applied unconditionally before returning ANY response regardless of whether Gemini,
+    the local rule engine, or a follow-up branch produced the cards.
+    """
+    eff_diet = normalize_diet(diet)
+    if jain_only:
+        eff_diet = "jain"
+    elif veg_only and _DIET_STRICTNESS.get(eff_diet, 0) < _DIET_STRICTNESS["veg"]:
+        eff_diet = "veg"
+    norm_alg = normalize_allergens(allergens)
+    kept: List[Dict[str, Any]] = []
+    for d in dishes or []:
+        if not isinstance(d, dict):
+            continue
+        name = str(d.get("name") or d.get("dish_name") or "")
+        safe, _ = check_dish_safety(
+            user_diet=eff_diet,
+            user_allergens=norm_alg,
+            dish_veg_type=d.get("veg_type"),
+            dish_jain_friendly=d.get("jain_friendly"),
+            dish_allergens=d.get("allergens"),
+            dish_name=name,
+        )
+        if not safe:
+            continue
+        if exclude_terms:
+            ex_ok, _ = check_dish_exclusions(name, exclude_terms)
+            if not ex_ok:
+                continue
+        if max_total is not None and d.get("price") is not None:
+            payable = float(d["estimated_total"]) if d.get("estimated_total") is not None else commerce.compute_payable_total(float(d["price"]))
+            if payable > max_total + 1e-9:
+                continue
+        if max_eta_minutes is not None:
+            eta = d.get("estimated_eta_minutes")
+            if eta is not None and int(eta) > max_eta_minutes:
+                continue
+        kept.append(d)
+    return kept
 
 _AVOIDANCE_ALLERGEN_TERMS: Dict[str, str] = {
     "peanut": "peanut",
@@ -83,7 +153,7 @@ def _extract_chat_allergen_avoidances(text: Optional[str]) -> List[str]:
     """Extract canonical allergens stated as 'no peanuts', 'without dairy', 'peanut-free', 'bina peanut'."""
     if not text:
         return []
-    t = text.lower()
+    t = _normalize_apostrophes(text).lower()
     clauses: List[str] = []
     for m in re.finditer(
         r"\b(?:no|without|avoid|exclude|excluding|free\s+of|skip)\s+(?:any\s+|all\s+)?([a-z][a-z_\s-]{1,25}?)(?=[,.;!?]|\s+(?:and|or|please|under|below|within|that|in|i'?m|i\s+am|for|arrives?|spicy|mild|veg|vegetarian|jain)\b|$)",
@@ -109,9 +179,10 @@ def _extract_chat_diet(text: Optional[str]) -> Optional[str]:
     """Extract explicit diet identity statements (e.g. 'I'm vegetarian', 'I am jain')."""
     if not text:
         return None
+    norm = _normalize_apostrophes(text)
     m = re.search(
         r"\b(?:i'?m|i\s+am|pure|strictly)\s+(?:a\s+)?(jain|vegetarian|veg|eggetarian)\b",
-        text,
+        norm,
         re.IGNORECASE,
     )
     if not m:
@@ -2077,6 +2148,10 @@ def _run_local_agent(
                     "restaurant_name": d.get("restaurant_name", ""),
                     "price": d["price"],
                     "spice_level": d["spice_level"],
+                    "veg_type": d.get("veg_type"),
+                    "jain_friendly": d.get("jain_friendly"),
+                    "allergens": d.get("allergens"),
+                    "estimated_eta_minutes": d.get("estimated_eta_minutes"),
                 }
                 for d in recommended_dishes[:5]
             ]
@@ -2187,6 +2262,10 @@ def _run_local_agent(
                 "restaurant_name": d.get("restaurant_name", ""),
                 "price": d["price"],
                 "spice_level": d["spice_level"],
+                "veg_type": d.get("veg_type"),
+                "jain_friendly": d.get("jain_friendly"),
+                "allergens": d.get("allergens"),
+                "estimated_eta_minutes": d.get("estimated_eta_minutes"),
             }
             for d in recommended_dishes[:5]
         ]
@@ -2339,10 +2418,11 @@ def run_genie_turn(
         tok_owner = current_owner_user_id.set(user.id)
 
     session = _get_or_create_session(db, user, session_id, message)
+    norm_message = _normalize_apostrophes(message)
 
     # Persist any allergies stated in chat (English, Hinglish, or explicit "no peanuts"/"without dairy")
     # BEFORE calling LLM or tools, so web agent, LLM tool calls, REST, and external MCP clients all enforce them.
-    stated_allergens = list(dict.fromkeys([*extract_chat_allergens(message), *_extract_chat_allergen_avoidances(message)]))
+    stated_allergens = list(dict.fromkeys([*extract_chat_allergens(norm_message), *_extract_chat_allergen_avoidances(norm_message)]))
     existing_allergens = normalize_allergens(user.allergens)
     newly_persisted_allergens = [a for a in stated_allergens if a not in existing_allergens]
     user_changed = False
@@ -2361,26 +2441,26 @@ def run_genie_turn(
         )
 
     # Persist explicit diet declarations stated in chat (only tighten, never silently relax stricter diets)
-    stated_diet = _extract_chat_diet(message)
+    stated_diet = _extract_chat_diet(norm_message)
     if stated_diet and _DIET_STRICTNESS.get(stated_diet, 0) > _DIET_STRICTNESS.get(normalize_diet(user.diet), 0):
         user.diet = stated_diet
         user_changed = True
 
     # Track explicit budget stated in chat in session state so "Preferences Active" displays it
     # without permanently overwriting the user's saved default profile budget.
-    msg_budget = _extract_budget(message)
+    msg_budget = _extract_budget(norm_message)
 
     if user_changed:
         db.add(user)
         db.commit()
         db.refresh(user)
 
-    msg_max_eta = _extract_eta(message)
-    msg_min_spice, msg_max_spice = _extract_spice(message)
-    msg_veg_only = True if (re.search(r"\b(?:vegetarian|veg)\b", message, re.IGNORECASE) or normalize_diet(user.diet) == "veg") else None
+    msg_max_eta = _extract_eta(norm_message)
+    msg_min_spice, msg_max_spice = _extract_spice(norm_message)
+    msg_veg_only = True if (re.search(r"\b(?:vegetarian|veg)\b", norm_message, re.IGNORECASE) or normalize_diet(user.diet) == "veg") else None
 
     # Persist any exclusions stated in chat (English or Hinglish) for this session
-    stated_exclusions = extract_exclusions(message)
+    stated_exclusions = extract_exclusions(norm_message)
     sess_state = dict(session.context_state or {})
     existing_exclusions = [str(x).lower() for x in (sess_state.get("excluded_terms") or []) if x]
     merged_exclusions = list(dict.fromkeys([*existing_exclusions, *stated_exclusions]))
@@ -2590,6 +2670,32 @@ def run_genie_turn(
                         return blocked
                 except commerce.CommerceError:
                     pass
+        elif msg_veg_only:
+            if tool_name == "search_restaurants":
+                eff_args["veg_only"] = True
+            elif tool_name == "get_menu":
+                eff_args["veg_only"] = True
+                eff_args["only_eligible"] = True
+            elif tool_name == "add_to_cart" and eff_args.get("dish_id"):
+                try:
+                    dish_check = commerce.get_dish(db, user, str(eff_args["dish_id"]))
+                    v_ok, v_reason = check_diet_compatibility("veg", dish_check.veg_type, dish_check.jain_friendly)
+                    if not v_ok:
+                        blocked = {"ok": False, "code": "diet_violation", "error": f"Blocked by vegetarian filter: '{dish_check.name}' is not vegetarian. {v_reason}"}
+                        tool_trace.append(
+                            ToolTraceItem(
+                                tool=tool_name,
+                                arguments=eff_args,
+                                result_summary=f"Blocked (diet_violation): {dish_check.name} is not vegetarian",
+                                ok=False,
+                                latency_ms=0.1,
+                            )
+                        )
+                        if on_event:
+                            on_event("tool_result", tool_trace[-1].model_dump())
+                        return blocked
+                except commerce.CommerceError:
+                    pass
         if merged_exclusions:
             if tool_name in {"search_restaurants", "get_menu"}:
                 prior_ex = [x.strip() for x in str(eff_args.get("exclude") or "").split(",") if x.strip()]
@@ -2632,14 +2738,20 @@ def run_genie_turn(
             rec_restaurants = res.get("restaurants", [])[:5]
         elif tool_name == "get_menu" and res.get("ok"):
             menu_list = res.get("dishes", [])
-            if effective_jain:
-                menu_list = [
-                    d
-                    for d in menu_list
-                    if check_diet_compatibility("jain", d.get("veg_type"), d.get("jain_friendly"))[0]
-                ]
+            menu_list = _filter_dish_cards(
+                menu_list,
+                diet=user.diet,
+                allergens=user.allergens,
+                max_total=msg_budget,
+                max_eta_minutes=msg_max_eta,
+                exclude_terms=merged_exclusions or None,
+                veg_only=bool(msg_veg_only),
+                jain_only=bool(effective_jain),
+            )
             seen_menu_dishes.extend(menu_list)
-            rec_dishes = [d for d in menu_list if d.get("eligible_for_user")][:5]
+            filtered_eligible = [d for d in menu_list if d.get("eligible_for_user", True)][:5]
+            if filtered_eligible:
+                rec_dishes = filtered_eligible
         elif tool_name == "preview_order" and res.get("ok"):
             order_preview = res
         elif tool_name in {"place_order", "track_order"} and res.get("ok"):
@@ -2735,6 +2847,32 @@ def run_genie_turn(
         requires_confirmation = bool(local_out.get("requires_confirmation", False))
         requires_hv_confirm = bool(local_out.get("requires_high_value_confirmation", False))
         session.context_state = local_out.get("state", session.context_state)
+
+    # Enforce turn diet, allergy, exclusion, payable-total budget, and full ETA filters on ALL dish cards
+    # regardless of which execution path (Gemini, local engine, quick-match, or fallback) produced them.
+    rec_dishes = _filter_dish_cards(
+        rec_dishes,
+        diet=user.diet,
+        allergens=user.allergens,
+        max_total=msg_budget,
+        max_eta_minutes=msg_max_eta,
+        exclude_terms=merged_exclusions or None,
+        veg_only=bool(msg_veg_only),
+        jain_only=bool(effective_jain),
+    )
+    if session.context_state and session.context_state.get("last_recommended_dishes"):
+        sanitized_state = dict(session.context_state)
+        sanitized_state["last_recommended_dishes"] = _filter_dish_cards(
+            sanitized_state["last_recommended_dishes"],
+            diet=user.diet,
+            allergens=user.allergens,
+            max_total=msg_budget,
+            max_eta_minutes=msg_max_eta,
+            exclude_terms=merged_exclusions or None,
+            veg_only=bool(msg_veg_only),
+            jain_only=bool(effective_jain),
+        )
+        session.context_state = sanitized_state
 
     # Append short allergy safety note whenever an allergy is active (Gemini & local engine)
     if normalize_allergens(user.allergens) and ALLERGY_DISCLAIMER.lower() not in (reply or "").lower():

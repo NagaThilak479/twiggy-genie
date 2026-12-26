@@ -447,6 +447,7 @@ def get_menu(
     min_spice: Optional[int] = None,
     max_spice: Optional[int] = None,
     exclude_terms: Optional[List[str]] = None,
+    veg_only: Optional[bool] = None,
     jain_only: Optional[bool] = None,
 ) -> MenuOut:
     """Retrieve a restaurant's menu annotated with per-user safety & ETA."""
@@ -480,9 +481,14 @@ def get_menu(
             if not jain_ok:
                 dto.eligible_for_user = False
                 dto.ineligible_reason = jain_reason
+        elif veg_only:
+            veg_ok, veg_reason = check_diet_compatibility("veg", d.veg_type, d.jain_friendly)
+            if not veg_ok:
+                dto.eligible_for_user = False
+                dto.ineligible_reason = veg_reason
         if dto.eligible_for_user:
             eligible_count += 1
-        if (only_eligible or jain_only) and not dto.eligible_for_user:
+        if (only_eligible or jain_only or veg_only) and not dto.eligible_for_user:
             continue
         if q_lower and q_lower not in d.name.lower():
             continue

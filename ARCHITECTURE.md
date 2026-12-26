@@ -2,7 +2,7 @@
 
 ## 1. Overview
 
-Twiggy Genie centers on a **single source of truth** commerce backend (`backend/app/services/commerce.py`). Three surfaces enforce the exact same authentication, ETA math, confirmation security, and safety guardrails:
+Twiggy Genie centers on a **single source of truth** commerce backend (`backend/app/services/commerce.py`). Three surfaces enforce the exact same authentication, ETA math, confirmation security, and safety rules:
 
 1. **Commerce & Tracking REST API** (`/api/*`) — FastAPI + SQLAlchemy (PostgreSQL / Neon & SQLite portable)
 2. **Authenticated MCP Server** (`/mcp`) — Official MCP Python SDK (`mcp 2.x` `MCPServer`) over Streamable HTTP with Bearer JWT authentication
@@ -32,11 +32,20 @@ flowchart LR
 
 ## 2. Frontend Architecture
 
-- **Public Landing (`/`):** `LandingPage.tsx` styled in a cohesive South Indian theme (banana-leaf green `#14532D`/`#15803D`, turmeric `#EAB308`, dark wood `#1B120C`, warm cream `#FAF6EE`), featuring a skippable `< 2s` inline-SVG `BananaLeafIntro.tsx` (`sessionStorage`, `prefers-reduced-motion`), `FloatingFoodHero`, a scrolling **6-city ticker** (`Bengaluru`, `Mumbai`, `Delhi`, `Hyderabad`, `Chennai`, `Pune`), and GSAP `DishOrbitCarousel`.
-- **Customer Navigation:** Strictly `Home`, `Explore`, `My Orders`, `Profile`, plus `Ask Genie` shortcut.
-- **UI Polish & Animations:** Pure CSS keyframes in `index.css` (`introLeafUnroll`, `introDishPop`, `cityMarquee`, `cardEnter`, `cartPop`) paused cleanly under `prefers-reduced-motion`; `ExploreView.tsx` card entrance & add-to-cart bounce; `CartPanel.tsx` cart badge bounce; `OrdersView.tsx` 5-stage progress timeline; clear `ToolTracePanel.tsx` customer-friendly trace pill. Responsive down to `360px` width.
-- **Order Tracking (`#track/<order_id>`):** `OrderTrackingView.tsx` using **Leaflet + CartoDB Voyager** street tiles with Restaurant, Customer, and smoothly gliding Courier markers (`requestAnimationFrame` lerp), solid completed + dashed remaining route polylines, 7-stage progress timeline, SSE reconnect (`subscribeTrackingSSE`), and explicit **`DEMO SIMULATION`** vs **`LIVE GPS`** badges.
-- **Protected Developer Routes (`#dev/mcp`, `#dev/live`):** `McpInspectorView.tsx` and `LiveTestingView.tsx`, gated on `user.role in {"developer", "admin"}` (`403 Access Restricted` for customers).
+- **Unified Light Design System (`index.css`):** Warm cream (`#FFFBF5` / `#FFF4EA` alternating bands), white cards with soft two-layer shadows (`.card-elevated`), `#ECE4D8` borders, `#14151A` text, and orange `#FF5A1F` primary buttons (`#E04610` hover, `.btn-orange`). Meaningful status colors are preserved (green veg mark, red non-veg mark, red allergy/error warnings). Animations respect `prefers-reduced-motion`.
+- **Public Landing (`/`):** `LandingPage.tsx` with `FloatingFoodHero` (`components/ui/hero-section-7.tsx`), dark-gradient-free bright photo cards with bottom-45% scrims (`.photo-bottom-scrim`), 6-city strip, Popular Categories, Featured Restaurants, plain-language 3-point safety section (*Your diet is respected*, *Your allergies are checked*, *Nothing is ordered until you confirm*), and skippable `<2s` inline-SVG `BurgerStackIntro.tsx` (`sessionStorage`, error boundary, 2.3s hard unmount).
+- **Auth (`AuthModal.tsx`):** Two-column desktop layout (compact mobile food header) with **Quick Start** (default tab calling `POST /api/eval/token`, note *"No password needed. Pick your preferences and start ordering."*, **Allergies** selector, **Start ordering** button), **Sign In**, and **Create Account**.
+- **Customer Navigation:** `Home`, `Explore`, `My Orders`, `Profile`, plus `Ask Genie` shortcut. Plain customer-facing copy across customer screens; internal tool activity stays visible in chat with friendly labels (`ToolTracePanel.tsx`).
+- **Chat Reliability & iOS Safari Compatibility (`App.tsx`, `services/api.ts`):**
+  - `OrderTrackingView` is lazy-loaded via `React.lazy()` + `<Suspense>`, reducing initial JS from `1,505.49 kB` to `334.35 kB` (`91.88 kB` gzipped) and CSS from `160.55 kB` to `73.86 kB`.
+  - REST requests time out after `20s` (`DEFAULT_REQUEST_TIMEOUT_MS`); SSE chat enforces `50s` overall timeout (`CHAT_OVERALL_TIMEOUT_MS`) and `25s` read-stall timeout (`CHAT_READ_STALL_TIMEOUT_MS`), falls back to `POST /api/agent/chat` if `res.body?.getReader` is unavailable, and emits an explicit error on unexpected EOF.
+  - `localStorage` access is wrapped in `try/catch`, `makeClientRequestId()` falls back safely when `crypto.randomUUID` is missing, and viewport layout uses `h-screen h-dvh`.
+  - Retrying a failed turn reuses the same `client_request_id`. If any mutating tool (`add_to_cart`, `place_order`, `cancel_order`) succeeded before the failure (`mutation_seen`), Retry is withheld and the app refreshes the cart instead of risking a duplicate mutation.
+- **Order Tracking (`#track/<order_id>`):** `OrderTrackingView.tsx` using **Leaflet** + **OpenFreeMap `liberty`** vector style (`https://tiles.openfreemap.org/styles/liberty` via `maplibre-gl` + `@maplibre/maplibre-gl-leaflet`), with automatic fallback to **OpenStreetMap** raster tiles (`https://tile.openstreetmap.org/{z}/{x}/{y}.png`) on style error or 6s load timeout.
+  - Displays labeled non-overlapping pins (`<Restaurant Name>`, `Courier`, `Home`), placing `Courier` at `Home` when `DELIVERED`.
+  - Builds popups with DOM nodes and `textContent` (`makePopupNode()`) for both `bindPopup` and `setPopupContent` to prevent XSS.
+  - Fits all three markers on load/resize (`invalidateSize()` + `ResizeObserver`) with a **Recenter** button, a simplified status/ETA/timeline layout, a single small **Demo simulation** label, and the instruction: *"Tap Start demo to watch the courier move along the route, or Step to move one stop at a time."*
+- **Protected Developer Routes (`#dev/mcp`, `#dev/live`):** `McpInspectorView.tsx` and `LiveTestingView.tsx`, gated on `user.role in {"developer", "admin"}` (`403 · Developer Access Required` for customers).
 
 ## 3. Database Schema (`app/models/entities.py`)
 
@@ -49,8 +58,8 @@ Portable across PostgreSQL (Neon pooler compatible via `prepare_threshold=None`)
 - `order_confirmations`: `cfm_<urlsafe32>`, bound to `user_id`, SHA-256 `snapshot_hash`, `expires_at`, `used_at`, `requires_high_value_confirm`
 - `orders`, `order_items`, `order_status_events`: immutable order snapshot, `delivery_partner_id`, `delivery_partner_name`, lifecycle events
 - `delivery_locations`: `order_id`, `partner_id`, `lat`, `lng`, `source` (`LIVE_GPS` | `DEMO_SIMULATION`), `recorded_at`
-- `revoked_tokens`: `jti`, `user_id`, `expires_at`, `revoked_at` (immediate logout revocation synced across REST & `/mcp`, with DB fallback across serverless instances)
-- `chat_sessions`, `chat_messages`: multi-turn conversation history and `context_state` (persisted `city`, `budget`, `cuisine`, `excluded_terms`, `pending_query`, `pending_cuisine`, `pending_wants_mutation`, `last_added_dish_id`, `last_recommended_dishes`, `pending_confirmation_id`)
+- `revoked_tokens`: `jti`, `user_id`, `expires_at`, `revoked_at` (immediate logout revocation synced across REST, `/mcp`, and tracking SSE streams via `_is_stream_token_valid()`)
+- `chat_sessions`, `chat_messages`: multi-turn conversation history and `context_state` (persisted `city`, `budget`, `cuisine`, `requested_jain`, `excluded_terms`, `pending_query`, `pending_cuisine`, `pending_wants_mutation`, `last_added_dish_id`, `last_recommended_dishes`, `pending_confirmation_id`)
 - `monitoring_runs`, `monitoring_events`: user-isolated redacted observability log for SSE replay
 
 `init_db()` runs `Base.metadata.create_all()` plus idempotent additive column upgrades (`_ensure_schema_columns`).
@@ -60,49 +69,53 @@ Portable across PostgreSQL (Neon pooler compatible via `prepare_threshold=None`)
 - **Root config:** `vercel.json` defines `services.frontend` (`frontend/`, Vite) and `services.backend` (`backend/`, FastAPI `app.main:app`, Fluid Compute `300s` maxDuration, `regions: ["sin1"]` co-located with Neon PostgreSQL in Singapore).
 - **Path-preserving rewrites:** `/api/*`, `/mcp`, `/mcp/*`, `/health`, `/docs`, `/redoc`, and `/openapi.json` route to `backend`; all other paths route to `frontend`.
 - **Database seeding:** `dataset/twiggy_genie_v1/` sits outside `services.backend.root`, so Neon PostgreSQL is seeded **once** via `python backend/scripts/seed_db.py` (idempotent, `pg_advisory_xact_lock(728194021)`) and production runs with `AUTO_SEED=false`.
-- **Serverless limitations:** `TrackingHub`, `_ObservabilityHub`, and `rate_limiter` are process-local (events replay from Neon on SSE reconnect via `after_id` / `Last-Event-ID`). Background daemon threads (`start_demo_simulation` `action: "start"`, background eval runs) may freeze after an HTTP response completes on Vercel Functions; synchronous `action: "step"` demo updates and single-turn `/api/agent/chat` persist cleanly.
+- **Serverless limitations:** `_idempotency_cache`, `TrackingHub`, `_ObservabilityHub`, and `rate_limiter` are process-local in memory (SSE events replay from Neon on reconnect via `after_id` / `Last-Event-ID`). Background daemon threads (`start_demo_simulation` `action: "start"`, background eval runs) may pause after an HTTP response completes on Vercel Functions; synchronous `action: "step"` demo updates and single-turn `/api/agent/chat` persist cleanly.
 
 ## 5. Gemini & Modular LLM Integration (`app/agent/llm_provider.py`)
 
 - Supports **Gemini** (`gemini-flash-lite-latest` primary with `gemini-3.5-flash-lite` failover via `LLM_FALLBACK_MODELS`), **OpenAI**, **Anthropic**, and deterministic **`local_rule_engine`**.
-- Uses bounded exponential backoff with jitter for HTTP `429` and `503` (`GEMINI_MAX_RETRIES=2`, `GEMINI_BASE_BACKOFF_SECONDS=1.2`), honors `Retry-After`, **fails fast** when server `Retry-After` exceeds the interactive cap (`20s`), and clamps per-call read timeouts to remaining turn deadline (`40s`).
-- Compacts tool payloads (`_compact_tool_result_for_llm()` — caps at `8` restaurants / `12` dishes, omits false/empty flags) and tightens `build_system_prompt()` to cut token cost and latency (`7,330 → 5,981` avg input tokens, `10.3s → 9.3s` avg turn latency in the 40-intent live eval).
-- Tracks real token counts and estimated cost (preserving partial tokens/cost on mid-loop failure).
+- Uses bounded exponential backoff with jitter for HTTP `429`, `500`, and `503` (`GEMINI_MAX_RETRIES=2`, `GEMINI_BASE_BACKOFF_SECONDS=1.2`, `GEMINI_MAX_BACKOFF_SECONDS=20.0`), honors `Retry-After`, fails over on `404`/`429`/`500`/`503` or `timeout`/`retry_after_exceeds_limit`, and uses `GEMINI_CONNECT_TIMEOUT_SECONDS=10.0`, `GEMINI_READ_TIMEOUT_SECONDS=18.0`, `GEMINI_TURN_DEADLINE_SECONDS=40.0`.
+- Backend chat SSE (`app/routers/agent.py`) adds a hard wall-clock deadline (`CHAT_STREAM_DEADLINE_SECONDS = 45.0`) so streams terminate with `event: error` instead of looping on `: keepalive`, plus a bounded thread-safe FIFO idempotency cache (`512` entries, `600s` TTL, keyed by `(user_id, client_request_id)`).
+- Compacts tool payloads (`_compact_tool_result_for_llm()` — concise field names, capped lists) and tracks real token counts and estimated cost (preserving partial tokens/cost on mid-loop failure).
 - **Mutation safety:** If a mutating tool (`add_to_cart`, `place_order`, `cancel_order`) succeeded before a mid-turn LLM failure, it never retries or falls back into duplicate mutations.
 - **Strict attribution:** Fallbacks are explicitly flagged (`fallback_used=True`, `fallback_reason`) and never counted as live Gemini successes.
-- `build_system_prompt()` injects live cart contents and saved conversation state (read-only) so the LLM maintains accurate multi-turn context without hallucinating dish IDs.
-- **Agentic slot & multi-turn handling (`app/agent/genie.py`):**
+- **Agentic slot, Jain & price-grounding handling (`app/agent/genie.py`):**
   - Persists chat-stated allergies (`extract_chat_allergens()`) straight into `user.allergens` before LLM/tool calls; answers recall questions directly from `user.allergens`.
-  - Persists user dish exclusions (`extract_exclusions()`) in `session.context_state["excluded_terms"]` and enforces them hard inside `_run_tool()`, `commerce.py`, and MCP tools.
-  - Parses multi-item orders (`_parse_multi_item_order()`), group portions (`_detect_group_portion_request()`), named cart quantity edits (`_extract_explicit_qty_change()`), Hinglish quick/spicy/budget cues (`_extract_eta()`, `NON_DISH_TOKENS`), and negated open-restaurant discovery.
-  - Sets `needs_clarification=True` when live LLM responses ask a clarifying question without an active preview/order.
+  - Tracks `session.context_state["requested_jain"]` and enforces `jain_friendly` hard filtering across `search_restaurants`, `get_menu`, recommendations, and `add_to_cart` even on `nonveg` profiles.
+  - Runs `_ground_reply_prices()` so quoted dish prices match actual tool results verbatim.
+  - Persists dish exclusions (`extract_exclusions()`) in `session.context_state["excluded_terms"]` and enforces them across `_run_tool()`, `commerce.py`, and MCP tools.
+  - Parses multi-item orders, group portions, named cart quantity edits, Hinglish cues, and negated open-restaurant discovery.
 
 ## 6. Authentication & Authorization
 
 - `bcrypt` password hashing + `PyJWT` (`HS256`, required `sub` and `exp`).
 - `POST /api/eval/token` creates a fresh isolated user per call.
-- `DEVELOPER_EMAILS` env var assigns `role="developer"` on register/login.
+- **Developer access (hardened in `aeccd57`):** Registering or logging in **never** self-elevates a user from `DEVELOPER_EMAILS` (`backend/app/routers/auth.py` always assigns `role="customer"` on registration; `DEVELOPER_EMAILS` in `config.py` is unused). Developer/admin roles must be seeded or promoted directly in the database.
+- `POST /api/monitoring/runs/start` requires `current_user.role in {"developer", "admin"}` (`403` otherwise); `#dev/mcp` and `#dev/live` enforce the same role check in `App.tsx`.
 - Production startup (`ENVIRONMENT=production`) refuses to boot without PostgreSQL `DATABASE_URL` and a `JWT_SECRET_KEY` of at least 32 characters.
 - Cross-user cart, confirmation, order, tracking, and monitoring accesses return `403`.
 
 ## 7. Cart, Confirmation & Order Lifecycle
 
 - Single-use confirmation flow: `preview_order()` validates cart/diet/allergens/open status/budget and writes a SHA-256 snapshot-bound `confirmation_id`. `place_order()` atomically verifies ownership, expiry, unused status, live cart hash, revalidates safety, and consumes the token once via conditional SQL `UPDATE`.
+- Concurrent cart adds are serialized with a 64-stripe lock plus `FOR UPDATE` and distinct-restaurant flush checks (`services/commerce.py`).
 - Orders above ₹2,000 require `confirm_high_value=true`.
-- Core 5-state order lifecycle (`PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED` or `CANCELLED`) maps deterministically onto 7 customer tracking stages (`Order confirmed` → `Delivered`).
-- **Live GPS vs Demo Simulation:** `POST /api/orders/{id}/location` enforces partner authentication (`X-Delivery-Api-Key` or assigned `courier`/`driver` JWT), coordinate bounds, timestamp freshness (`-24h..+5m`), partner identity, order assignment, and non-terminal status, storing `LIVE_GPS`. Demo controls (`POST /api/orders/{id}/tracking/demo`) always store `DEMO_SIMULATION`.
+- Core 5-state order lifecycle (`PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED` or `CANCELLED`) maps deterministically onto 7 customer tracking stages. Cancelled orders cannot be reactivated (`FOR UPDATE` + conditional `UPDATE`).
+- **Live GPS vs Demo Simulation:** `POST /api/orders/{id}/location` enforces partner authentication (`X-Delivery-Api-Key` or assigned `courier`/`driver`/`admin`/`developer` JWT), coordinate bounds, timestamp freshness, partner identity, order assignment, and non-terminal status, storing `LIVE_GPS`. Demo controls (`POST /api/orders/{id}/tracking/demo`) always store `DEMO_SIMULATION` and reject orders with active live GPS via `has_live_gps_courier()` (`409`).
+- Tracking SSE checks `_is_stream_token_valid(jti, exp)` so streams close immediately on logout or token expiry.
 
 ## 8. Safety Guardrails (`app/guardrails/safety.py`)
 
 - **Diet:** strict `veg`, `jain` (`jain_friendly==True`), `eggetarian`, `nonveg`; missing/unknown metadata rejected conservatively.
-- **Allergens:** canonical alias normalization (including dairy derivatives such as `paneer`, `curd`, `dahi`, `yogurt`, `malai`, `ghee`, `butter`, `khoya`, `lassi`, `raita`, `kheer`, `rasmalai`, `gulab_jamun`, `doodh` + Hindi allergen terms); rejects `None`, uncertainty tokens (`unknown`, `may_contain`, `traces`, `n/a`, `?`), and allergen keywords hidden in `dish_name` (plus optional `dish_description`), ignoring explicit negations (`peanut-free`).
-- **Exclusions:** general `check_dish_exclusions()` blocks user-excluded terms (`no X`, `without X`, `X nahi chahiye`, `bina X`) across search, menu, cart, preview, and placement.
+- **Allergens:** canonical alias normalization (including dairy derivatives such as `paneer`, `curd`, `dahi`, `yogurt`, `malai`, `ghee`, `butter`, `khoya`, `lassi`, `raita`, `kheer`, `rasmalai`, `gulab_jamun`, `doodh` + Hindi terms), capped at `MAX_ALLERGENS=32` / `MAX_ALLERGEN_LEN=64` with set deduplication; rejects `None`, uncertainty tokens (`unknown`, `may_contain`, `traces`, `n/a`, `?`), and allergen keywords hidden in `dish_name` (plus optional `dish_description`), ignoring explicit negations (`peanut-free`).
+- **Exclusions:** general `check_dish_exclusions()` / `compile_exclusion_patterns()` (capped at `MAX_EXCLUSIONS=20` / `MAX_EXCLUSION_LEN=40`) blocks user-excluded terms (`no X`, `without X`, `X nahi chahiye`, `bina X`) across search, menu, cart, preview, and placement.
 - **Budget:** enforced across cart preview/placement; Genie never silently passes `override_budget=True`.
 - **Prompt Injection & Secret Exfiltration:** untrusted descriptions sanitized and excluded from search matching; Genie refuses prompt/API-key/credential extraction requests without invoking tools.
 
 ## 9. Monitoring & Reproducible Evaluation
 
 - `app/observability/` persists redacted events (API keys, JWTs, confirmation IDs scrubbed via `redact_sensitive()`) and streams them over authenticated SSE with `Last-Event-ID` / `?after_id=` replay deduplication.
+- `app/observability/runner.py` rejects null characters in `model`/`group_name` and always releases `_EVAL_LOCK` if startup fails.
 - `scripts/run_eval.py` runs isolated temporary-DB evaluations separating results strictly into:
   - **A. Local rule engine**
   - **B. Live Gemini (verified, non-fallback)**

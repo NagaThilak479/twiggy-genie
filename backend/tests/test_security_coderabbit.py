@@ -143,3 +143,105 @@ def test_demo_tracking_cannot_overwrite_live_gps_courier(client, make_eval_heade
     finally:
         monkeypatch.delenv("DELIVERY_PARTNER_API_KEY", raising=False)
         get_settings.cache_clear()
+
+
+def test_concurrent_cart_adds_never_mix_restaurants(client, make_eval_headers):
+    """Finding #9: concurrent add_to_cart calls must never leave items from two restaurants."""
+    import concurrent.futures
+    from app.database import SessionLocal
+    from app.models.entities import User
+    from app.services import commerce
+
+    headers, _ = make_eval_headers(diet="veg", city="Bengaluru", budget=2000)
+    user_id = client.get("/api/auth/me", headers=headers).json()["id"]
+    rests = client.get("/api/restaurants", params={"city": "Bengaluru", "open_only": True, "limit": 10}, headers=headers).json()["restaurants"]
+
+    picks = []
+    for r in rests:
+        dishes = client.get(f"/api/restaurants/{r['id']}/menu", params={"only_eligible": True}, headers=headers).json()["dishes"]
+        if dishes:
+            picks.append((r["id"], dishes[0]["id"]))
+        if len(picks) == 2:
+            break
+    assert len(picks) == 2
+
+    def _add(dish_id: str):
+        with SessionLocal() as db:
+            user = db.get(User, user_id)
+            try:
+                commerce.add_to_cart(db, user, dish_id=dish_id, quantity=1, replace_cart=False)
+                return "ok"
+            except commerce.CommerceError as exc:
+                return exc.code
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        outcomes = list(pool.map(_add, [picks[0][1], picks[1][1]]))
+
+    assert outcomes.count("ok") == 1
+    assert outcomes.count("multiple_restaurants") == 1
+    cart = client.get("/api/cart", headers=headers).json()
+    rest_ids = {item["restaurant_id"] for item in cart["items"]}
+    assert len(rest_ids) == 1
+
+
+def test_cancelled_order_never_becomes_active_again(client, make_eval_headers):
+    """Finding #10: cancelled order must stay CANCELLED even if tracking updates arrive."""
+    import pytest
+    from app.database import SessionLocal
+    from app.models.entities import Order
+    from app.services import tracking
+
+    headers, _ = make_eval_headers(diet="veg", city="Bengaluru", budget=1000)
+    rests = client.get("/api/restaurants", params={"city": "Bengaluru", "open_only": True, "limit": 5}, headers=headers).json()["restaurants"]
+    dish_id = None
+    for r in rests:
+        dishes = client.get(f"/api/restaurants/{r['id']}/menu", params={"only_eligible": True}, headers=headers).json()["dishes"]
+        if dishes:
+            dish_id = dishes[0]["id"]
+            break
+    assert dish_id
+    assert client.post("/api/cart/items", json={"dish_id": dish_id, "quantity": 1}, headers=headers).status_code == 200
+    prev = client.post("/api/orders/preview", json={"override_budget": True}, headers=headers).json()
+    order = client.post("/api/orders", json={"confirmation_id": prev["confirmation_id"]}, headers=headers).json()
+    order_id = order["id"]
+
+    # Cancel order in DB
+    cancel = client.post(f"/api/orders/{order_id}/cancel", headers=headers, json={"reason": "changed mind"})
+    assert cancel.status_code == 200
+    assert cancel.json()["status"] == "CANCELLED"
+
+    # Simulate stale ORM object whose in-memory status was still PLACED
+    with SessionLocal() as db:
+        stale_order = db.get(Order, order_id)
+        stale_order.status = "PLACED"
+        with pytest.raises(ValueError, match="CANCELLED"):
+            tracking.record_location_update(
+                db=db,
+                order=stale_order,
+                partner_id="DEMO-COURIER-01",
+                lat=12.9716,
+                lng=77.5946,
+                source=tracking.SOURCE_DEMO_SIMULATION,
+                target_order_status="OUT_FOR_DELIVERY",
+            )
+    with SessionLocal() as db:
+        fresh = db.get(Order, order_id)
+        assert fresh.status == "CANCELLED"
+
+
+def test_tracking_stream_closes_after_logout_or_expiry(client, make_eval_headers):
+    """Finding #11: tracking SSE token helper rejects expired and revoked (logged-out) tokens."""
+    from datetime import datetime, timedelta, timezone
+    from app.auth.security import decode_access_token
+    from app.routers.tracking import _is_stream_token_valid
+
+    headers, token = make_eval_headers(diet="veg", city="Bengaluru", budget=500)
+    payload = decode_access_token(token)
+    assert _is_stream_token_valid(payload["jti"], payload["exp"]) is True
+
+    past_exp = int((datetime.now(timezone.utc) - timedelta(seconds=5)).timestamp())
+    assert _is_stream_token_valid(payload["jti"], past_exp) is False
+
+    # After logout, the token JTI is revoked and the stream validator rejects it
+    assert client.post("/api/auth/logout", headers=headers).status_code == 200
+    assert _is_stream_token_valid(payload["jti"], payload["exp"]) is False

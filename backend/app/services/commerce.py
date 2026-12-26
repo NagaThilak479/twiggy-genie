@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import secrets
+import threading
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
@@ -511,6 +512,16 @@ def view_cart(db: Session, user: User) -> CartOut:
     return _load_cart_out(db, user)
 
 
+# Fixed striped lock pool prevents concurrent in-process cart additions from mixing
+# restaurants on SQLite without unbounded memory growth; PostgreSQL also locks the User row.
+_CART_STRIPE_LOCKS = [threading.Lock() for _ in range(64)]
+
+
+def _cart_lock_for_user(user_id: str) -> threading.Lock:
+    idx = hashlib.blake2b(user_id.encode("utf-8"), digest_size=1).digest()[0] % len(_CART_STRIPE_LOCKS)
+    return _CART_STRIPE_LOCKS[idx]
+
+
 def add_to_cart(
     db: Session,
     user: User,
@@ -576,50 +587,65 @@ def add_to_cart(
             details={"dish_id": dish.id, "user_allergens": user.allergens, "dish_allergens": dish.allergens},
         )
 
-    existing_items = db.scalars(
-        select(CartItem).where(CartItem.user_id == user.id)
-    ).all()
-    prev_item_count = sum(ci.quantity for ci in existing_items)
-    replaced_existing = False
+    with _cart_lock_for_user(user.id):
+        # Serialize concurrent transactions for this user on PostgreSQL (no-op on SQLite)
+        db.execute(select(User.id).where(User.id == user.id).with_for_update()).first()
+        existing_items = db.scalars(
+            select(CartItem).where(CartItem.user_id == user.id)
+        ).all()
+        prev_item_count = sum(ci.quantity for ci in existing_items)
+        replaced_existing = False
 
-    if existing_items:
-        if replace_cart:
-            # Explicit replacement clears ALL existing items (same or different restaurant)
-            for ci in existing_items:
-                db.delete(ci)
-            db.flush()
-            existing_items = []
-            replaced_existing = True
-        elif existing_items[0].restaurant_id != rest.id:
-            other_rest = db.get(Restaurant, existing_items[0].restaurant_id)
-            other_name = other_rest.name if other_rest else existing_items[0].restaurant_id
+        if existing_items:
+            if replace_cart:
+                # Explicit replacement clears ALL existing items (same or different restaurant)
+                for ci in existing_items:
+                    db.delete(ci)
+                db.flush()
+                existing_items = []
+                replaced_existing = True
+            elif existing_items[0].restaurant_id != rest.id:
+                other_rest = db.get(Restaurant, existing_items[0].restaurant_id)
+                other_name = other_rest.name if other_rest else existing_items[0].restaurant_id
+                raise CommerceError(
+                    f"Your cart already contains items from '{other_name}'. Clear the cart or set replace_cart=true to order from '{rest.name}'.",
+                    status_code=409,
+                    code="multiple_restaurants",
+                )
+
+        existing = next((ci for ci in existing_items if ci.dish_id == dish.id), None)
+        if existing:
+            if existing.quantity + quantity > 50:
+                raise CommerceError(
+                    f"Cannot exceed maximum quantity of 50 per dish (currently {existing.quantity} in cart).",
+                    status_code=400,
+                    code="invalid_quantity",
+                )
+            existing.quantity = existing.quantity + quantity
+            existing.updated_at = _utcnow()
+        else:
+            db.add(
+                CartItem(
+                    user_id=user.id,
+                    dish_id=dish.id,
+                    restaurant_id=rest.id,
+                    quantity=quantity,
+                )
+            )
+
+        db.flush()
+        distinct_rests = db.scalars(
+            select(CartItem.restaurant_id).where(CartItem.user_id == user.id).distinct()
+        ).all()
+        if len(distinct_rests) > 1:
+            db.rollback()
             raise CommerceError(
-                f"Your cart already contains items from '{other_name}'. Clear the cart or set replace_cart=true to order from '{rest.name}'.",
+                f"Your cart already contains items from another restaurant. Clear the cart or set replace_cart=true to order from '{rest.name}'.",
                 status_code=409,
                 code="multiple_restaurants",
             )
 
-    existing = next((ci for ci in existing_items if ci.dish_id == dish.id), None)
-    if existing:
-        if existing.quantity + quantity > 50:
-            raise CommerceError(
-                f"Cannot exceed maximum quantity of 50 per dish (currently {existing.quantity} in cart).",
-                status_code=400,
-                code="invalid_quantity",
-            )
-        existing.quantity = existing.quantity + quantity
-        existing.updated_at = _utcnow()
-    else:
-        db.add(
-            CartItem(
-                user_id=user.id,
-                dish_id=dish.id,
-                restaurant_id=rest.id,
-                quantity=quantity,
-            )
-        )
-
-    db.commit()
+        db.commit()
     cart_out = _load_cart_out(db, user)
     emit_event(
         "cart_mutation",

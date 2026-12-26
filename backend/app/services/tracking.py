@@ -17,7 +17,7 @@ import time
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.database import SessionLocal
@@ -220,25 +220,44 @@ def compute_dynamic_eta(
     return max(1, prep_rem + travel_min)
 
 
-def _set_order_status_at_least(db: Session, order: Order, target_status: str) -> None:
+def _set_order_status_at_least(db: Session, order: Order, target_status: str) -> bool:
+    """Atomically advance an active order's status; returns False if cancelled/delivered."""
     if order.status in {"CANCELLED", "DELIVERED"} or target_status not in ORDER_LIFECYCLE:
-        return
-    cur_idx = ORDER_LIFECYCLE.index(order.status) if order.status in ORDER_LIFECYCLE else 0
+        return False
+    fresh_status = db.execute(
+        select(Order.status).where(Order.id == order.id).with_for_update()
+    ).scalar_one_or_none()
+    if fresh_status is None or fresh_status in {"CANCELLED", "DELIVERED"}:
+        if fresh_status is not None:
+            order.status = fresh_status
+        return False
+    cur_idx = ORDER_LIFECYCLE.index(fresh_status) if fresh_status in ORDER_LIFECYCLE else 0
     tgt_idx = ORDER_LIFECYCLE.index(target_status)
-    if tgt_idx > cur_idx:
-        for idx in range(cur_idx + 1, tgt_idx + 1):
-            st = ORDER_LIFECYCLE[idx]
-            db.add(
-                OrderStatusEvent(
-                    order_id=order.id,
-                    status=st,
-                    message=STATUS_MESSAGES[st],
-                    created_at=_utcnow(),
-                )
+    if tgt_idx <= cur_idx:
+        return True
+    now = _utcnow()
+    res = db.execute(
+        update(Order)
+        .where(Order.id == order.id, Order.status == fresh_status)
+        .values(status=target_status, status_step_override=tgt_idx, updated_at=now)
+    )
+    if res.rowcount != 1:
+        db.refresh(order)
+        return False
+    for idx in range(cur_idx + 1, tgt_idx + 1):
+        st = ORDER_LIFECYCLE[idx]
+        db.add(
+            OrderStatusEvent(
+                order_id=order.id,
+                status=st,
+                message=STATUS_MESSAGES[st],
+                created_at=now,
             )
-        order.status = target_status
-        order.status_step_override = tgt_idx
-        order.updated_at = _utcnow()
+        )
+    order.status = target_status
+    order.status_step_override = tgt_idx
+    order.updated_at = now
+    return True
 
 
 class TrackingHub:
@@ -407,7 +426,12 @@ def record_location_update(
     """Validate, persist, and broadcast a delivery location update."""
     if source not in {SOURCE_LIVE_GPS, SOURCE_DEMO_SIMULATION}:
         raise ValueError("Invalid location source.")
-    if order.status in {"CANCELLED", "DELIVERED"} and target_order_status != "DELIVERED":
+    fresh_status = db.execute(
+        select(Order.status).where(Order.id == order.id).with_for_update()
+    ).scalar_one_or_none()
+    if fresh_status is not None:
+        order.status = fresh_status
+    if order.status in {"CANCELLED", "DELIVERED"}:
         raise ValueError(f"Cannot update location for order in status {order.status}.")
 
     v_lat, v_lng = validate_coordinates(lat, lng)
@@ -437,7 +461,10 @@ def record_location_update(
         order.delivery_partner_name = f"Partner {clean_partner}"
 
     if target_order_status:
-        _set_order_status_at_least(db, order, target_order_status)
+        advanced = _set_order_status_at_least(db, order, target_order_status)
+        if not advanced and order.status == "CANCELLED":
+            db.rollback()
+            raise ValueError("Cannot update location for order in status CANCELLED.")
 
     loc = DeliveryLocation(
         order_id=order.id,

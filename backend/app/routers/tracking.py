@@ -5,7 +5,7 @@ from __future__ import annotations
 import hmac
 import json
 import queue
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
@@ -14,7 +14,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.auth.security import get_current_user, resolve_user_from_token
+from app.auth.security import decode_access_token, get_current_user, is_token_revoked, resolve_user_from_token
 from app.config import get_settings
 from app.database import SessionLocal, get_db
 from app.models.entities import Order, User
@@ -240,11 +240,23 @@ def control_demo_tracking(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
 
 
+def _is_stream_token_valid(jti: Optional[str], exp: Optional[int]) -> bool:
+    """Return False once the stream's JWT has expired or been revoked via logout."""
+    if exp is not None and datetime.now(timezone.utc).timestamp() >= float(exp):
+        return False
+    if jti:
+        with SessionLocal() as auth_db:
+            if is_token_revoked(jti, auth_db):
+                return False
+    return True
+
+
 @router.get("/{order_id}/tracking/stream")
 def stream_order_tracking(
     order_id: str,
     after_id: int = Query(default=0, ge=0),
     last_event_id: Optional[str] = Header(default=None, alias="Last-Event-ID"),
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(_optional_bearer),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -254,6 +266,13 @@ def stream_order_tracking(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found.")
     if order.user_id != current_user.id and current_user.role not in {"admin", "developer"}:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized to stream tracking for this order.")
+
+    token_jti: Optional[str] = None
+    token_exp: Optional[int] = None
+    if isinstance(credentials, HTTPAuthorizationCredentials) and credentials.credentials:
+        tok_payload = decode_access_token(credentials.credentials)
+        token_jti = str(tok_payload["jti"]) if tok_payload.get("jti") else None
+        token_exp = int(tok_payload["exp"]) if tok_payload.get("exp") is not None else None
 
     cursor = after_id
     if last_event_id and last_event_id.isdigit():
@@ -276,19 +295,31 @@ def stream_order_tracking(
                     else []
                 )
             for item in replay:
+                if not _is_stream_token_valid(token_jti, token_exp):
+                    yield 'event: auth_closed\ndata: {"reason":"token_expired_or_revoked"}\n\n'
+                    return
                 ev_id = int(item["id"])
                 if ev_id > cursor:
                     cursor = ev_id
                     yield f"id: {ev_id}\nevent: location\ndata: {json.dumps(item)}\n\n"
 
             while True:
+                if not _is_stream_token_valid(token_jti, token_exp):
+                    yield 'event: auth_closed\ndata: {"reason":"token_expired_or_revoked"}\n\n'
+                    return
                 try:
                     item = sub_q.get(timeout=15.0)
+                    if not _is_stream_token_valid(token_jti, token_exp):
+                        yield 'event: auth_closed\ndata: {"reason":"token_expired_or_revoked"}\n\n'
+                        return
                     ev_id = int(item.get("id", 0))
                     if ev_id > cursor:
                         cursor = ev_id
                         yield f"id: {ev_id}\nevent: location\ndata: {json.dumps(item)}\n\n"
                 except queue.Empty:
+                    if not _is_stream_token_valid(token_jti, token_exp):
+                        yield 'event: auth_closed\ndata: {"reason":"token_expired_or_revoked"}\n\n'
+                        return
                     yield ": keep-alive\n\n"
         finally:
             tracking.tracking_hub.unsubscribe(order_id, sub_q)

@@ -237,6 +237,23 @@ body,
   animation: cartPop 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
+@keyframes dishCardSlideIn {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.dish-card-slide-in {
+  opacity: 0;
+  will-change: transform, opacity;
+  animation: dishCardSlideIn 0.34s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-float,
   .animate-fade-up,
@@ -246,6 +263,7 @@ body,
   .burger-brand-reveal,
   .burger-stack-outro,
   .burger-intro-exit,
+  .dish-card-slide-in,
   .animate-city-marquee,
   .animate-card-enter,
   .animate-cart-pop {

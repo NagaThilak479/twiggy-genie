@@ -13,6 +13,7 @@ import {
   Plus,
   Send,
   ShieldCheck,
+  ShoppingBag,
   Sparkles,
   Star,
   Store,
@@ -103,9 +104,26 @@ const QUICK_PROMPTS = [
   'Order something spicy under ₹300 that arrives in 30 minutes',
   'Kuch spicy veg bhejo under ₹300',
   'Get me a light Jain lunch',
-  'Order 10 paneer biryanis for the office',
   'Something nice',
-  'Best rated veg biryani near me',
+];
+
+const CHAT_EMPTY_FOOD_IMAGES = [
+  {
+    src: 'https://cdn.21st.dev/assets/mirror/cc/cc7d7fbb538d93322e189b55ae4c6eed95aab7da267a9a095b39216070ef65b0.png',
+    alt: 'Cheeseburger',
+  },
+  {
+    src: 'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?auto=format&fit=crop&w=400&h=400&q=80',
+    alt: 'Hyderabadi Biryani',
+  },
+  {
+    src: 'https://images.unsplash.com/photo-1668236543090-82eba5ee5976?auto=format&fit=crop&w=400&h=400&q=80',
+    alt: 'Masala Dosa',
+  },
+  {
+    src: 'https://images.unsplash.com/photo-1567188040759-fb8a883dc6d8?auto=format&fit=crop&w=400&h=400&q=80',
+    alt: 'Paneer Tikka',
+  },
 ];
 
 function stripMarkdownForSpeech(text: string): string {
@@ -237,6 +255,7 @@ export default function App() {
     };
   }, []);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [mobileCartOpen, setMobileCartOpen] = useState(false);
   const [trackOrderId, setTrackOrderId] = useState<string | null>(readTrackOrderId);
   const [successOrder, setSuccessOrder] = useState<Order | null>(null);
 
@@ -329,6 +348,15 @@ export default function App() {
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, sending]);
+
+  useEffect(() => {
+    if (!mobileCartOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileCartOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mobileCartOpen]);
 
   useEffect(() => {
     const onHashOrPop = () => {
@@ -481,6 +509,7 @@ export default function App() {
   const handleConfirmOrder = async (confirmationId: string, confirmHighValue: boolean) => {
     const order = await api.placeOrder(confirmationId, confirmHighValue);
     setPreview(null);
+    setMobileCartOpen(false);
     await refreshCart();
     setActiveOrderBanner(order.id);
     setSuccessOrder(order);
@@ -630,32 +659,33 @@ export default function App() {
   }
 
   return (
-    <div className="h-screen flex flex-col bg-[#F7F7F5] overflow-hidden">
-      {/* Top Navbar */}
-      <header className="h-15 shrink-0 bg-white border-b border-[#E7E9EE] px-4 md:px-6 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-6">
+    <div className="h-dvh flex flex-col bg-[#FFFBF5] text-[#14151A] overflow-hidden">
+      {/* Top Navbar — matches Landing Page */}
+      <header className="h-16 shrink-0 bg-[#FFFBF5]/92 backdrop-blur-md border-b border-[#ECE4D8] px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
+        <div className="flex items-center gap-2 sm:gap-5 min-w-0">
           <button
             type="button"
             onClick={() => navigateTo('landing')}
-            className="flex items-center gap-2.5 text-left cursor-pointer"
+            className="flex items-center gap-2 text-left cursor-pointer shrink-0"
             title="Back to Twiggy Genie home"
           >
-            <div className="h-9 w-9 rounded-xl bg-[#FF5A1F] flex items-center justify-center shadow-sm shadow-[#FF5A1F]/25">
+            <div className="h-9 w-9 rounded-xl bg-[#FF5A1F] flex items-center justify-center shadow-sm shadow-[#FF5A1F]/30">
               <Sparkles className="h-4.5 w-4.5 text-white" />
             </div>
-            <div className="leading-tight">
-              <div className="font-display font-bold text-[15px] text-[#14151A]">Twiggy Genie</div>
-              <div className="text-[10px] font-medium text-[#8B91A1] hidden sm:block">
+            <div className="leading-tight hidden min-[420px]:block">
+              <div className="font-display font-bold text-[14px] sm:text-[15px] text-[#14151A]">Twiggy Genie</div>
+              <div className="text-[10px] font-medium text-[#7A746C] hidden sm:block">
                 AI Food Ordering
               </div>
             </div>
           </button>
 
-          <nav aria-label="Customer navigation" className="flex items-center gap-1 bg-[#FAF6F0] border border-[#EAE2D6] p-1 rounded-full">
+          <nav aria-label="Customer navigation" className="flex items-center gap-0.5 sm:gap-1 bg-white border border-[#ECE4D8] p-1 rounded-full shadow-2xs">
             <button
               type="button"
               onClick={() => navigateTo('landing')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold text-[#646978] hover:text-[#14151A] hover:bg-white transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-semibold text-[#646978] hover:text-[#FF5A1F] hover:bg-[#FFFBF5] transition cursor-pointer"
+              aria-label="Home"
             >
               <Home className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Home</span>
@@ -663,9 +693,10 @@ export default function App() {
             <button
               type="button"
               onClick={() => navigateTo('app', 'explore')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
-                tab === 'explore' ? 'bg-white text-[#14151A] shadow-xs' : 'text-[#646978] hover:text-[#14151A]'
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
+                tab === 'explore' ? 'bg-[#FF5A1F] text-white shadow-xs' : 'text-[#646978] hover:text-[#14151A]'
               }`}
+              aria-label="Explore"
             >
               <Store className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Explore</span>
@@ -673,11 +704,12 @@ export default function App() {
             <button
               type="button"
               onClick={() => navigateTo('app', 'orders')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
                 tab === 'orders' || tab === 'track'
-                  ? 'bg-white text-[#14151A] shadow-xs'
+                  ? 'bg-[#FF5A1F] text-white shadow-xs'
                   : 'text-[#646978] hover:text-[#14151A]'
               }`}
+              aria-label="My Orders"
             >
               <Package className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">My Orders</span>
@@ -685,7 +717,8 @@ export default function App() {
             <button
               type="button"
               onClick={() => setProfileOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold text-[#646978] hover:text-[#14151A] hover:bg-white transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-semibold text-[#646978] hover:text-[#14151A] hover:bg-[#FFFBF5] transition cursor-pointer"
+              aria-label="Profile"
             >
               <UserIcon className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Profile</span>
@@ -693,7 +726,7 @@ export default function App() {
           </nav>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {ttsSupported && tab === 'genie' && (
             <button
               type="button"
@@ -703,10 +736,10 @@ export default function App() {
               }}
               aria-pressed={voiceReplies}
               title={voiceReplies ? 'Disable Voice Replies' : 'Enable Voice Replies'}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold border transition cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 sm:px-3 py-1.5 text-xs font-semibold border transition cursor-pointer ${
                 voiceReplies
                   ? 'border-[#FF5A1F] bg-[#FFF2EC] text-[#E04610]'
-                  : 'border-[#E2E5EC] bg-[#FAFAFC] text-[#646978] hover:text-[#14151A]'
+                  : 'border-[#ECE4D8] bg-white text-[#646978] hover:text-[#14151A]'
               }`}
             >
               {voiceReplies ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
@@ -714,12 +747,30 @@ export default function App() {
             </button>
           )}
 
+          {/* Mobile Cart Drawer Trigger (never covers composer when closed) */}
+          {(tab === 'genie' || tab === 'explore') && (
+            <button
+              type="button"
+              onClick={() => setMobileCartOpen(true)}
+              aria-label={`Open cart${cart?.item_count ? ` (${cart.item_count} items)` : ''}`}
+              className="lg:hidden relative inline-flex items-center gap-1 rounded-full bg-[#14151A] hover:bg-[#272933] text-white px-2.5 sm:px-3 py-1.5 text-xs font-bold shadow-xs transition cursor-pointer"
+            >
+              <ShoppingBag className="h-3.5 w-3.5 text-[#FF8A5C]" />
+              <span className="hidden sm:inline">Cart</span>
+              {cart && cart.item_count > 0 && (
+                <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-[#FF5A1F] text-white text-[10px] font-extrabold tabular-nums">
+                  {cart.item_count}
+                </span>
+              )}
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => navigateTo('app', 'genie')}
-            className={`hidden md:inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+            className={`hidden md:inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition cursor-pointer ${
               tab === 'genie'
-                ? 'bg-[#FF5A1F] text-white shadow-xs'
+                ? 'bg-[#FF5A1F] text-white shadow-sm shadow-[#FF5A1F]/25'
                 : 'border border-[#FFD5C2] bg-[#FFF2EC] text-[#E04610] hover:bg-[#FFE6DA]'
             }`}
           >
@@ -730,7 +781,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => setProfileOpen(true)}
-            className="hidden sm:inline-flex items-center gap-2 rounded-full border border-[#E2E5EC] bg-[#FAFAFC] hover:bg-white px-3 py-1.5 text-xs transition cursor-pointer"
+            className="hidden sm:inline-flex items-center gap-2 rounded-full border border-[#ECE4D8] bg-white hover:border-[#FF5A1F]/50 px-3 py-1.5 text-xs transition cursor-pointer"
           >
             <span className="font-semibold text-[#14151A] hidden md:inline">{user.city}</span>
             <span className="text-[#D1D5DB] hidden md:inline">·</span>
@@ -745,8 +796,9 @@ export default function App() {
           <button
             type="button"
             onClick={handleLogout}
-            className="p-2 rounded-xl text-[#646978] hover:text-[#14151A] hover:bg-[#F3F4F6] transition cursor-pointer"
+            className="p-2 rounded-full text-[#646978] hover:text-[#14151A] hover:bg-[#ECE4D8]/60 transition cursor-pointer"
             title="Sign out"
+            aria-label="Sign out"
           >
             <LogOut className="h-4 w-4" />
           </button>
@@ -778,20 +830,36 @@ export default function App() {
               {/* Messages */}
               <div className="flex-1 overflow-y-auto px-4 md:px-6 py-5 space-y-5">
                 {messages.length === 0 ? (
-                  <div className="h-full flex flex-col items-center justify-center max-w-2xl mx-auto text-center py-8">
-                    <div className="h-14 w-14 rounded-2xl bg-[#FFF2EC] border border-[#FFD8C7] flex items-center justify-center mb-4">
-                      <Sparkles className="h-7 w-7 text-[#FF5A1F]" />
+                  <div className="min-h-full flex flex-col items-center justify-center max-w-2xl mx-auto text-center py-6">
+                    {/* Food photos row */}
+                    <div className="flex items-center justify-center -space-x-3 mb-5" aria-hidden="true">
+                      {CHAT_EMPTY_FOOD_IMAGES.map((img, i) => (
+                        <div
+                          key={img.alt}
+                          className={`h-14 w-14 sm:h-16 sm:w-16 rounded-full border-4 border-[#FFFBF5] bg-white shadow-md overflow-hidden animate-card-enter ${
+                            i === 0 ? 'p-1 bg-[#FFF2EC]' : ''
+                          }`}
+                          style={{ animationDelay: `${i * 60}ms` }}
+                        >
+                          <img
+                            src={img.src}
+                            alt=""
+                            className={`h-full w-full ${i === 0 ? 'object-contain' : 'object-cover'}`}
+                          />
+                        </div>
+                      ))}
                     </div>
-                    <h2 className="font-display text-2xl font-bold text-[#14151A]">
+
+                    <h2 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-[#14151A]">
                       What are you craving in {user.city}?
                     </h2>
-                    <p className="text-sm text-[#646978] mt-2 max-w-md">
-                      Describe spice level, budget, delivery ETA, or dishes. Genie enforces your{' '}
+                    <p className="text-sm text-[#646978] mt-2 max-w-md leading-relaxed">
+                      Tell Genie your spice level, budget, or time limit. Your{' '}
                       <strong className="capitalize text-[#14151A]">{user.diet}</strong> diet
                       {user.allergens.length > 0
-                        ? ` and blocks ${user.allergens.join(', ')}`
+                        ? ` and ${user.allergens.join(', ')} allergy rules`
                         : ''}{' '}
-                      with your saved dietary and budget preferences.
+                      are checked automatically.
                     </p>
 
                     {contextSuggestions?.headline && (
@@ -801,7 +869,7 @@ export default function App() {
                           const p = contextSuggestions.prompts?.[0];
                           if (p) sendMessage(p);
                         }}
-                        className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-white border border-[#FFD8C7] hover:border-[#FF5A1F] hover:bg-[#FFF8F4] px-3.5 py-1.5 text-xs font-medium text-[#5A544E] shadow-xs transition cursor-pointer"
+                        className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-white border border-[#FFD5C2] hover:border-[#FF5A1F] hover:bg-[#FFF8F4] px-3.5 py-1.5 text-xs font-semibold text-[#5A544E] shadow-xs transition cursor-pointer"
                         title="Click to ask Genie for this suggestion"
                       >
                         <CloudSun className="h-3.5 w-3.5 text-[#FF5A1F] shrink-0" />
@@ -809,15 +877,17 @@ export default function App() {
                       </button>
                     )}
 
-                    <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full auto-rows-fr">
-                      {QUICK_PROMPTS.map((q) => (
+                    <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-3 w-full auto-rows-fr">
+                      {QUICK_PROMPTS.map((q, idx) => (
                         <button
                           key={q}
                           type="button"
                           onClick={() => sendMessage(q)}
-                          className="h-full flex items-center text-left rounded-2xl border border-[#E7E9EE] bg-white hover:border-[#FF5A1F]/50 hover:shadow-xs px-4 py-3 text-xs font-medium text-[#252833] leading-snug transition cursor-pointer"
+                          style={{ animationDelay: `${120 + idx * 55}ms` }}
+                          className="animate-card-enter h-full flex items-center justify-between gap-2 text-left rounded-2xl border border-[#ECE4D8] bg-white hover:border-[#FF5A1F]/70 hover:bg-[#FFF8F4] hover:shadow-sm px-4 py-3.5 text-xs font-semibold text-[#14151A] leading-snug transition cursor-pointer"
                         >
                           <span>“{q}”</span>
+                          <ChevronRight className="h-3.5 w-3.5 text-[#FF8A5C] shrink-0" />
                         </button>
                       ))}
                     </div>
@@ -830,13 +900,13 @@ export default function App() {
                         className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'} animate-fade-up`}
                       >
                         {m.role === 'user' ? (
-                          <div className="max-w-[82%] rounded-2xl rounded-tr-sm bg-[#14151A] text-white px-4 py-2.5 text-sm shadow-xs">
+                          <div className="max-w-[82%] rounded-2xl rounded-tr-sm bg-[#FF5A1F] text-white px-4 py-2.5 text-sm font-medium shadow-sm shadow-[#FF5A1F]/20">
                             {m.content}
                           </div>
                         ) : (
-                          <div className="w-full max-w-[92%] space-y-2">
+                          <div className="w-full max-w-[94%] sm:max-w-[92%] space-y-2">
                             <div className="flex items-center gap-2 text-[11px] font-semibold text-[#646978]">
-                              <span className="h-5 w-5 rounded-md bg-[#FF5A1F] text-white flex items-center justify-center">
+                              <span className="h-5 w-5 rounded-md bg-[#FF5A1F] text-white flex items-center justify-center shadow-2xs">
                                 <Sparkles className="h-3 w-3" />
                               </span>
                               Genie
@@ -856,7 +926,7 @@ export default function App() {
                                   className={`ml-1 p-1 rounded-md transition cursor-pointer ${
                                     speakingMsgId === m.id
                                       ? 'text-[#FF5A1F] bg-[#FFF2EC]'
-                                      : 'text-[#9CA3AF] hover:text-[#14151A] hover:bg-[#F3F4F6]'
+                                      : 'text-[#9CA3AF] hover:text-[#14151A] hover:bg-[#ECE4D8]/60'
                                   }`}
                                 >
                                   {speakingMsgId === m.id ? (
@@ -868,7 +938,7 @@ export default function App() {
                               )}
                             </div>
 
-                            <div className="rounded-2xl rounded-tl-sm bg-white border border-[#E7E9EE] p-4 shadow-xs">
+                            <div className="rounded-3xl rounded-tl-md bg-white border border-[#ECE4D8] p-4 shadow-sm shadow-[#14151A]/[0.04]">
                               {((m.tool_trace && m.tool_trace.length > 0) || m.active_status) && (
                                 <ToolTracePanel
                                   traces={m.tool_trace || []}
@@ -878,7 +948,7 @@ export default function App() {
                               )}
 
                               {m.streaming && !m.content ? (
-                                <div className="flex items-center gap-2 py-1 text-xs text-[#646978]">
+                                <div className="flex items-center gap-2 py-1.5 text-xs text-[#646978]" aria-live="polite">
                                   <span className="flex items-center gap-1">
                                     <span className="h-2 w-2 rounded-full bg-[#FF5A1F] typing-dot" />
                                     <span className="h-2 w-2 rounded-full bg-[#FF5A1F] typing-dot" />
@@ -890,17 +960,18 @@ export default function App() {
                                 <SimpleMarkdown text={m.content} />
                               )}
 
-                              {/* Inline dish cards */}
+                              {/* Inline dish cards — staggered slide-in */}
                               {m.recommended_dishes && m.recommended_dishes.length > 0 && (
-                                <div className="mt-3 pt-3 border-t border-[#F0F1F5]">
-                                  <div className="text-[11px] font-semibold uppercase tracking-wider text-[#8B91A1] mb-2">
+                                <div className="mt-3 pt-3 border-t border-[#ECE4D8]/70">
+                                  <div className="text-[11px] font-bold uppercase tracking-wider text-[#646978] mb-2">
                                     Safe Matching Dishes
                                   </div>
                                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                                    {m.recommended_dishes.slice(0, 4).map((d) => (
+                                    {m.recommended_dishes.slice(0, 4).map((d, dIdx) => (
                                       <div
                                         key={d.id}
-                                        className="rounded-xl border border-[#ECEEF2] bg-[#FAFAFC] p-3 flex flex-col justify-between gap-2"
+                                        style={{ animationDelay: `${dIdx * 75}ms` }}
+                                        className="dish-card-slide-in rounded-2xl border border-[#ECE4D8] bg-[#FFFBF5] p-3 flex flex-col justify-between gap-2 hover:border-[#FF5A1F]/50 transition-colors"
                                       >
                                         <div>
                                           <div className="flex items-center justify-between gap-1 mb-1">
@@ -920,14 +991,14 @@ export default function App() {
                                             )}
                                           </div>
                                         </div>
-                                        <div className="flex items-center justify-between pt-1.5 border-t border-[#E8EAEF]">
+                                        <div className="flex items-center justify-between pt-2 border-t border-[#ECE4D8]">
                                           <span className="font-bold text-xs text-[#14151A]">
                                             ₹{Number(d.price).toFixed(0)}
                                           </span>
                                           <button
                                             type="button"
                                             onClick={() => handleAddToCart(d).catch(() => {})}
-                                            className="inline-flex items-center gap-1 rounded-lg bg-white border border-[#DCE0E8] hover:border-[#FF5A1F] hover:text-[#FF5A1F] px-2.5 py-1 text-[11px] font-semibold cursor-pointer"
+                                            className="inline-flex items-center gap-1 rounded-full bg-[#FF5A1F] hover:bg-[#E04610] text-white px-3 py-1 text-[11px] font-bold shadow-2xs transition cursor-pointer"
                                           >
                                             <Plus className="h-3 w-3" />
                                             Add
@@ -982,8 +1053,8 @@ export default function App() {
                 )}
               </div>
 
-              {/* Composer */}
-              <div className="p-4 md:px-6 bg-white border-t border-[#E7E9EE]">
+              {/* Composer — always pinned & visible */}
+              <div className="shrink-0 p-3 sm:p-4 md:px-6 bg-white/95 backdrop-blur-sm border-t border-[#ECE4D8]">
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
@@ -991,7 +1062,7 @@ export default function App() {
                   }}
                   className="max-w-3xl mx-auto flex items-center gap-2"
                 >
-                  <div className="flex-1 flex items-center gap-2 rounded-2xl border border-[#DCE0E8] bg-[#FAFAFC] focus-within:bg-white focus-within:border-[#FF5A1F] focus-within:ring-2 focus-within:ring-[#FF5A1F]/15 px-4 py-2.5 transition">
+                  <div className="flex-1 min-w-0 flex items-center gap-2 rounded-full border border-[#ECE4D8] bg-[#FFFBF5] focus-within:bg-white focus-within:border-[#FF5A1F] focus-within:ring-2 focus-within:ring-[#FF5A1F]/15 px-3.5 sm:px-4 py-2.5 transition">
                     <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" />
                     <label htmlFor="genie-chat-input" className="sr-only">
                       Message Genie
@@ -1008,7 +1079,7 @@ export default function App() {
                           ? `Listening (${voiceLang === 'hi-IN' ? 'Hinglish/Hindi' : 'English IN'})...`
                           : 'Order spicy veg under ₹300, Hinglish OK, swap, or track...'
                       }
-                      className="w-full bg-transparent text-sm outline-none text-[#14151A] placeholder:text-[#9CA3AF]"
+                      className="w-full min-w-0 bg-transparent text-sm outline-none text-[#14151A] placeholder:text-[#8B91A1]"
                       disabled={sending}
                     />
                     {voiceSupported && (
@@ -1017,7 +1088,7 @@ export default function App() {
                           type="button"
                           onClick={() => setVoiceLang((l) => (l === 'en-IN' ? 'hi-IN' : 'en-IN'))}
                           title="Switch voice recognition language (English India / Hindi)"
-                          className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md border border-[#E2E5EC] text-[#646978] hover:text-[#14151A] hover:border-[#FF5A1F] transition cursor-pointer"
+                          className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full border border-[#ECE4D8] text-[#646978] hover:text-[#14151A] hover:border-[#FF5A1F] transition cursor-pointer"
                         >
                           {voiceLang === 'en-IN' ? 'EN' : 'HI'}
                         </button>
@@ -1027,7 +1098,7 @@ export default function App() {
                           disabled={sending}
                           title={listening ? 'Stop listening' : 'Speak your order'}
                           aria-label={listening ? 'Stop voice input' : 'Start voice input'}
-                          className={`p-1.5 rounded-xl transition cursor-pointer ${
+                          className={`p-1.5 rounded-full transition cursor-pointer ${
                             listening
                               ? 'bg-[#FF5A1F] text-white animate-pulse'
                               : 'text-[#646978] hover:text-[#FF5A1F] hover:bg-[#FFF2EC]'
@@ -1041,7 +1112,8 @@ export default function App() {
                   <button
                     type="submit"
                     disabled={sending || !input.trim()}
-                    className="h-11 px-4 rounded-2xl bg-[#FF5A1F] hover:bg-[#E04610] text-white font-semibold text-xs inline-flex items-center gap-1.5 shadow-sm transition disabled:opacity-50 cursor-pointer"
+                    aria-label="Send message"
+                    className="h-11 px-4 rounded-full bg-[#FF5A1F] hover:bg-[#E04610] text-white font-bold text-xs inline-flex items-center gap-1.5 shadow-sm shadow-[#FF5A1F]/25 transition disabled:opacity-50 cursor-pointer shrink-0"
                   >
                     <Send className="h-4 w-4" />
                     <span className="hidden sm:inline">Send</span>
@@ -1124,6 +1196,31 @@ export default function App() {
             </div>
           ))}
       </div>
+
+      {mobileCartOpen && (tab === 'genie' || tab === 'explore') && (
+        <div
+          className="fixed inset-0 z-50 lg:hidden flex flex-col justify-end bg-[#14151A]/45 backdrop-blur-[1px]"
+          onClick={() => setMobileCartOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-label="Live Cart"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full h-[86dvh] max-h-[86dvh] rounded-t-3xl overflow-hidden bg-[#FFFBF5] shadow-2xl border-t border-[#ECE4D8] animate-fade-up"
+          >
+            <CartPanel
+              user={user}
+              cart={cart}
+              preview={preview}
+              onUpdateQty={handleUpdateQty}
+              onClearCart={handleClearCart}
+              onGeneratePreview={handleGeneratePreview}
+              onConfirmOrder={handleConfirmOrder}
+              onCloseMobile={() => setMobileCartOpen(false)}
+            />
+          </div>
+        </div>
+      )}
 
       {successOrder && (
         <OrderSuccessModal

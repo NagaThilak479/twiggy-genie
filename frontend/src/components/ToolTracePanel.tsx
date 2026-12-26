@@ -111,7 +111,7 @@ export const ToolTracePanel: React.FC<Props> = ({ traces, streaming = false, act
         }`}
       >
         <span className="inline-flex items-center gap-1.5 min-w-0">
-          <Icon className={`h-3.5 w-3.5 shrink-0 ${summary.isSafety && !(streaming && activeStatus) ? 'text-emerald-600' : 'text-[#FF5A1F]'} ${streaming && activeStatus ? 'animate-pulse' : ''}`} />
+          <Icon className={`h-3.5 w-3.5 shrink-0 text-[#FF5A1F] ${streaming && activeStatus ? 'animate-pulse' : ''}`} />
           <span className="truncate">{displayLabel}</span>
         </span>
         {dedupedSteps.length > 0 &&
@@ -124,9 +124,9 @@ export const ToolTracePanel: React.FC<Props> = ({ traces, streaming = false, act
             <div key={`${t.tool}-${idx}`} className="px-3 py-2 text-[11px]">
               <div className="flex items-center gap-1.5 font-semibold text-[#14151A]">
                 {t.ok ? (
-                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#FF5A1F]" />
                 ) : (
-                  <XCircle className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                  <XCircle className="h-3.5 w-3.5 shrink-0 text-rose-600" />
                 )}
                 <span>{getFriendlyStepLabel(t)}</span>
               </div>

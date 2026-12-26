@@ -47,7 +47,7 @@ export const OrderPreviewCard: React.FC<Props> = ({ preview, onConfirm, disabled
             </span>
           </div>
         </div>
-        <span className="rounded-lg bg-emerald-50 px-2 py-1 text-[10px] font-semibold text-emerald-700 inline-flex items-center gap-1 shrink-0">
+        <span className="rounded-lg bg-[#FFF2EC] border border-[#FFD5C2] px-2 py-1 text-[10px] font-semibold text-[#E04610] inline-flex items-center gap-1 shrink-0">
           <ShieldCheck className="h-3 w-3" />
           Verified
         </span>
@@ -84,7 +84,7 @@ export const OrderPreviewCard: React.FC<Props> = ({ preview, onConfirm, disabled
       </div>
 
       {needsHv && (
-        <label className="mt-2 flex items-start gap-2 rounded-xl bg-amber-50 border border-amber-200 p-2.5 text-[11px] text-amber-900 cursor-pointer">
+        <label className="mt-2 flex items-start gap-2 rounded-xl bg-[#FFF2EC] border border-[#FFD5C2] p-2.5 text-[11px] text-[#14151A] cursor-pointer">
           <input
             type="checkbox"
             checked={hvChecked}
@@ -92,8 +92,8 @@ export const OrderPreviewCard: React.FC<Props> = ({ preview, onConfirm, disabled
             className="mt-0.5 accent-[#FF5A1F]"
           />
           <span>
-            <strong className="inline-flex items-center gap-1">
-              <AlertTriangle className="h-3 w-3 text-amber-600" />
+            <strong className="inline-flex items-center gap-1 text-[#E04610]">
+              <AlertTriangle className="h-3 w-3 text-[#FF5A1F]" />
               High-Value Safety Confirmation:
             </strong>{' '}
             I explicitly confirm placing this order of <strong>₹{preview.total.toFixed(2)}</strong> (above ₹

@@ -24,28 +24,28 @@ export const OrderSuccessModal: React.FC<Props> = ({ order, onTrackOrder, onClos
       aria-modal="true"
       aria-labelledby="order-success-title"
     >
-      <div className="w-full max-w-md rounded-3xl bg-[#FAF6F0] border border-[#E5DDD2] shadow-2xl overflow-hidden animate-fade-up">
-        {/* Hero Confirmation Header */}
-        <div className="relative bg-[#14151A] text-white px-6 pt-7 pb-6 text-center">
+      <div className="w-full max-w-md rounded-3xl bg-[#FFFBF5] border border-[#ECE4D8] shadow-2xl overflow-hidden animate-fade-up">
+        {/* Light Confirmation Header */}
+        <div className="relative bg-white text-[#14151A] border-b border-[#ECE4D8] px-6 pt-7 pb-6 text-center">
           <button
             type="button"
             onClick={onClose}
             aria-label="Close confirmation"
-            className="absolute top-4 right-4 h-8 w-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white/80 cursor-pointer"
+            className="absolute top-4 right-4 h-8 w-8 rounded-full bg-[#FFFBF5] border border-[#ECE4D8] hover:border-[#FF5A1F] flex items-center justify-center text-[#646978] hover:text-[#FF5A1F] cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
 
-          <div className="h-14 w-14 mx-auto rounded-2xl bg-emerald-500 flex items-center justify-center shadow-lg shadow-emerald-500/30 mb-3">
+          <div className="h-14 w-14 mx-auto rounded-2xl bg-[#FF5A1F] flex items-center justify-center shadow-lg shadow-[#FF5A1F]/25 mb-3">
             <CheckCircle2 className="h-8 w-8 text-white" />
           </div>
-          <h2 id="order-success-title" className="font-display text-2xl font-bold">
+          <h2 id="order-success-title" className="font-display text-2xl font-extrabold text-[#14151A]">
             Order confirmed!
           </h2>
-          <p className="text-xs text-white/75 mt-1">
+          <p className="text-xs text-[#646978] mt-1">
             Verified with your single-use confirmation token
           </p>
-          <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-white/10 border border-white/15 px-3 py-1 font-mono text-xs text-[#FFD5C2]">
+          <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#FFF2EC] border border-[#FFD5C2] px-3 py-1 font-mono text-xs font-semibold text-[#E04610]">
             {order.id}
           </div>
         </div>
@@ -64,7 +64,7 @@ export const OrderSuccessModal: React.FC<Props> = ({ order, onTrackOrder, onClos
                   Estimated delivery: ~{order.eta_minutes} min ({order.distance_km} km)
                 </div>
               </div>
-              <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+              <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FFF2EC] text-[#E04610] border border-[#FFD5C2]">
                 <ShieldCheck className="h-3 w-3" />
                 Verified
               </span>
@@ -87,7 +87,7 @@ export const OrderSuccessModal: React.FC<Props> = ({ order, onTrackOrder, onClos
 
             {order.delivery_address && (
               <div className="pt-2 border-t border-[#F0EAE0] text-[11px] text-[#646978] flex items-start gap-1.5">
-                <MapPin className="h-3.5 w-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                <MapPin className="h-3.5 w-3.5 text-[#FF5A1F] shrink-0 mt-0.5" />
                 <span>{order.delivery_address}</span>
               </div>
             )}
@@ -105,7 +105,7 @@ export const OrderSuccessModal: React.FC<Props> = ({ order, onTrackOrder, onClos
             <button
               type="button"
               onClick={onClose}
-              className="w-full rounded-full border border-[#DDD4C8] bg-white hover:bg-[#F5EFE7] text-[#14151A] py-2.5 text-xs font-semibold transition cursor-pointer"
+              className="w-full rounded-full border border-[#FF5A1F] bg-white hover:bg-[#FFF2EC] text-[#FF5A1F] py-2.5 text-xs font-bold transition cursor-pointer"
             >
               Back to Genie
             </button>

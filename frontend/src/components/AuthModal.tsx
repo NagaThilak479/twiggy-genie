@@ -320,7 +320,7 @@ export const AuthModal: React.FC<Props> = ({ onAuthenticated, onBack, notice }) 
                         onClick={() => setDiet(d)}
                         className={`py-2 px-2 rounded-full text-xs font-bold border transition capitalize cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#FF5A1F]/30 ${
                           diet === d
-                            ? 'bg-[#14151A] text-white border-[#14151A] shadow-xs'
+                            ? 'bg-[#FF5A1F] text-white border-[#FF5A1F] shadow-xs'
                             : 'bg-[#FFFBF5] text-[#525665] border-[#ECE4D8] hover:border-[#FF5A1F]/60 hover:text-[#14151A]'
                         }`}
                       >

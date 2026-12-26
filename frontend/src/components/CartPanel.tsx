@@ -96,8 +96,8 @@ export const CartPanel: React.FC<Props> = ({
 
       {/* Active Safety Profile Banner */}
       <div className="px-5 py-2.5 bg-[#FFFBF5] border-b border-[#ECE4D8] flex flex-wrap items-center gap-1.5 text-[11px]">
-        <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
-          <ShieldCheck className="h-3.5 w-3.5" />
+        <span className="inline-flex items-center gap-1 font-semibold text-[#14151A]">
+          <ShieldCheck className="h-3.5 w-3.5 text-[#FF5A1F]" />
           Guardrails Active:
         </span>
         <span className="rounded-full bg-white border border-[#ECE4D8] px-2 py-0.5 font-medium capitalize text-[#14151A]">
@@ -149,10 +149,10 @@ export const CartPanel: React.FC<Props> = ({
             )}
 
             {cart.safety_warnings.length > 0 && (
-              <div className="rounded-2xl bg-amber-50 border border-amber-200 p-3 space-y-1">
+              <div className="rounded-2xl bg-rose-50 border border-rose-200 p-3 space-y-1">
                 {cart.safety_warnings.map((w, i) => (
-                  <div key={i} className="flex items-start gap-1.5 text-[11px] text-amber-900">
-                    <AlertTriangle className="h-3.5 w-3.5 text-amber-600 shrink-0 mt-0.5" />
+                  <div key={i} className="flex items-start gap-1.5 text-[11px] text-rose-800">
+                    <AlertTriangle className="h-3.5 w-3.5 text-rose-600 shrink-0 mt-0.5" />
                     <span>{w}</span>
                   </div>
                 ))}
@@ -215,17 +215,13 @@ export const CartPanel: React.FC<Props> = ({
           <div className="p-5 border-t border-[#ECE4D8] bg-white space-y-3">
             {/* Free-delivery progress bar */}
             <div
-              className={`rounded-xl px-3 py-2.5 border ${
-                unlocked
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                  : 'bg-[#FFF7F3] border-[#FFD8C7] text-[#7C2D12]'
-              }`}
+              className="rounded-xl px-3 py-2.5 border bg-[#FFFBF5] border-[#ECE4D8] text-[#14151A]"
             >
               <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
                 <span className="inline-flex items-center gap-1.5">
                   {unlocked ? (
                     <>
-                      <CheckCircle2 className="h-3.5 w-3.5 text-[#0F8A43] shrink-0" />
+                      <CheckCircle2 className="h-3.5 w-3.5 text-[#FF5A1F] shrink-0" />
                       FREE delivery unlocked!
                     </>
                   ) : (
@@ -237,9 +233,9 @@ export const CartPanel: React.FC<Props> = ({
                 </span>
                 <span className="text-[10px] font-semibold opacity-75 tabular-nums">{pct}%</span>
               </div>
-              <div className={`mt-1.5 h-1.5 w-full rounded-full overflow-hidden ${unlocked ? 'bg-emerald-200/70' : 'bg-[#FFE0D1]'}`}>
+              <div className="mt-1.5 h-1.5 w-full rounded-full overflow-hidden bg-[#ECE4D8]">
                 <div
-                  className={`h-full rounded-full transition-all duration-500 ease-out ${unlocked ? 'bg-[#0F8A43]' : 'bg-[#FF5A1F]'}`}
+                  className="h-full rounded-full transition-all duration-500 ease-out bg-[#FF5A1F]"
                   style={{ width: `${pct}%` }}
                 />
               </div>
@@ -257,7 +253,7 @@ export const CartPanel: React.FC<Props> = ({
                   {cart.delivery_fee === 0 ? (
                     <span className="inline-flex items-center gap-1.5">
                       <span className="line-through text-[#9CA3AF] text-[11px]">₹35</span>
-                      <span className="font-bold text-[#0F8A43]">FREE</span>
+                      <span className="font-bold text-[#FF5A1F]">FREE</span>
                     </span>
                   ) : (
                     <span className="font-medium text-[#14151A]">₹{cart.delivery_fee.toFixed(2)}</span>

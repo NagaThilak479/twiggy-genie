@@ -753,9 +753,9 @@ export default function App() {
               type="button"
               onClick={() => setMobileCartOpen(true)}
               aria-label={`Open cart${cart?.item_count ? ` (${cart.item_count} items)` : ''}`}
-              className="lg:hidden relative inline-flex items-center gap-1 rounded-full bg-[#14151A] hover:bg-[#272933] text-white px-2.5 sm:px-3 py-1.5 text-xs font-bold shadow-xs transition cursor-pointer"
+              className="lg:hidden relative inline-flex items-center gap-1 rounded-full bg-white hover:bg-[#FFF2EC] text-[#FF5A1F] border border-[#FF5A1F] px-2.5 sm:px-3 py-1.5 text-xs font-bold shadow-2xs transition cursor-pointer"
             >
-              <ShoppingBag className="h-3.5 w-3.5 text-[#FF8A5C]" />
+              <ShoppingBag className="h-3.5 w-3.5 text-[#FF5A1F]" />
               <span className="hidden sm:inline">Cart</span>
               {cart && cart.item_count > 0 && (
                 <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-[#FF5A1F] text-white text-[10px] font-extrabold tabular-nums">
@@ -785,7 +785,7 @@ export default function App() {
           >
             <span className="font-semibold text-[#14151A] hidden md:inline">{user.city}</span>
             <span className="text-[#D1D5DB] hidden md:inline">·</span>
-            <span className="capitalize font-medium text-emerald-700">{user.diet}</span>
+            <span className="capitalize font-semibold text-[#14151A]">{user.diet}</span>
             {user.allergens.length > 0 && (
               <span className="rounded-full bg-rose-50 text-rose-700 px-1.5 py-0.5 text-[10px] font-semibold">
                 {user.allergens.length} allergy
@@ -812,15 +812,15 @@ export default function App() {
             {/* Conversational Workspace */}
             <main className="lg:col-span-8 flex flex-col h-full min-h-0">
               {activeOrderBanner && (
-                <div className="mx-4 md:mx-6 mt-3 rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2 flex items-center justify-between text-xs text-emerald-900">
+                <div className="mx-4 md:mx-6 mt-3 rounded-2xl bg-white border border-[#ECE4D8] px-3.5 py-2.5 flex items-center justify-between text-xs text-[#14151A] shadow-2xs">
                   <span className="inline-flex items-center gap-1.5 font-medium">
-                    <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                    <CheckCircle2 className="h-4 w-4 text-[#FF5A1F]" />
                     Order <strong>{activeOrderBanner}</strong> is live and being tracked!
                   </span>
                   <button
                     type="button"
                     onClick={() => handleTrackOrder(activeOrderBanner)}
-                    className="font-semibold text-emerald-800 hover:underline cursor-pointer"
+                    className="font-bold text-[#FF5A1F] hover:text-[#E04610] hover:underline cursor-pointer"
                   >
                     Track Order →
                   </button>
@@ -1027,7 +1027,7 @@ export default function App() {
                                         <Store className="h-3 w-3 text-[#FF5A1F] shrink-0" />
                                         <span className="font-semibold text-[#14151A]">{r.name}</span>
                                         <span className="text-[#646978] inline-flex items-center gap-0.5">
-                                          <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
+                                          <Star className="h-3 w-3 fill-[#FF5A1F] text-[#FF5A1F]" />
                                           {r.rating}
                                         </span>
                                         <ChevronRight className="h-3 w-3 text-[#9CA3AF] group-hover:text-[#FF5A1F] group-hover:translate-x-0.5 transition-all shrink-0" />
@@ -1063,7 +1063,7 @@ export default function App() {
                   className="max-w-3xl mx-auto flex items-center gap-2"
                 >
                   <div className="flex-1 min-w-0 flex items-center gap-2 rounded-full border border-[#ECE4D8] bg-[#FFFBF5] focus-within:bg-white focus-within:border-[#FF5A1F] focus-within:ring-2 focus-within:ring-[#FF5A1F]/15 px-3.5 sm:px-4 py-2.5 transition">
-                    <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" />
+                    <ShieldCheck className="h-4 w-4 text-[#FF5A1F] shrink-0" />
                     <label htmlFor="genie-chat-input" className="sr-only">
                       Message Genie
                     </label>
@@ -1172,9 +1172,9 @@ export default function App() {
           (isDeveloperUser(user) ? (
             tab === 'mcp' ? <McpInspectorView /> : <LiveTestingView />
           ) : (
-            <div className="h-full flex flex-col items-center justify-center bg-[#FAF6F0] px-6 text-center">
-              <div className="h-14 w-14 rounded-2xl bg-[#14151A] text-white flex items-center justify-center mb-4">
-                <Lock className="h-6 w-6 text-[#FF8A5C]" />
+            <div className="h-full flex flex-col items-center justify-center bg-[#FFFBF5] px-6 text-center">
+              <div className="h-14 w-14 rounded-2xl bg-[#FFF2EC] border border-[#FFD5C2] text-[#FF5A1F] flex items-center justify-center mb-4">
+                <Lock className="h-6 w-6" />
               </div>
               <span className="text-[11px] font-bold uppercase tracking-widest text-[#E04610]">
                 403 · Developer Access Required

@@ -127,7 +127,7 @@ export const ProfileModal: React.FC<Props> = ({ user, onClose, onUpdated }) => {
                   type="button"
                   onClick={() => setDiet(d)}
                   className={`py-2 rounded-xl text-xs font-semibold border capitalize cursor-pointer ${
-                    diet === d ? 'bg-[#14151A] text-white border-[#14151A]' : 'border-[#DCE0E8] text-[#4B5563]'
+                    diet === d ? 'bg-[#FF5A1F] text-white border-[#FF5A1F]' : 'border-[#ECE4D8] text-[#646978]'
                   }`}
                 >
                   {d}

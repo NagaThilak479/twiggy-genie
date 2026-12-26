@@ -115,9 +115,9 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ onTrackOrder }) => {
 
               return (
                 <div key={o.id} className="rounded-2xl bg-white border border-[#E7E9EE] overflow-hidden shadow-2xs space-y-0">
-                  {/* Bold Swiggy-style ETA Banner for active orders */}
+                  {/* Light ETA Header for active orders */}
                   {!isCancelled && o.status !== 'DELIVERED' && (
-                    <div className="bg-[#14151A] text-white px-5 py-3 flex flex-wrap items-center justify-between gap-3">
+                    <div className="bg-[#FFFBF5] text-[#14151A] border-b border-[#ECE4D8] px-5 py-3 flex flex-wrap items-center justify-between gap-3">
                       <div className="flex items-center gap-2.5">
                         <span className="h-8 w-8 rounded-xl bg-[#FF5A1F] flex items-center justify-center shrink-0">
                           {o.status === 'OUT_FOR_DELIVERY' ? (
@@ -127,10 +127,10 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ onTrackOrder }) => {
                           )}
                         </span>
                         <div className="leading-tight">
-                          <div className="font-display font-bold text-sm">
+                          <div className="font-display font-bold text-sm text-[#14151A]">
                             {STAGE_HEADLINE[o.status] || o.status.replace(/_/g, ' ')} · ~{o.eta_minutes} mins
                           </div>
-                          <div className="text-[11px] text-white/65">
+                          <div className="text-[11px] text-[#646978]">
                             {o.restaurant_name} · {o.distance_km} km away
                           </div>
                         </div>
@@ -155,15 +155,13 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ onTrackOrder }) => {
                           className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
                             isCancelled
                               ? 'bg-rose-50 text-rose-700'
-                              : o.status === 'DELIVERED'
-                              ? 'bg-emerald-50 text-emerald-700'
                               : 'bg-[#FFF2EC] text-[#E04610]'
                           }`}
                         >
                           {o.status.replace(/_/g, ' ')}
                         </span>
                         {o.high_value_confirmed && (
-                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white text-[#646978] border border-[#ECE4D8]">
                             High-Value Verified
                           </span>
                         )}
@@ -190,7 +188,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ onTrackOrder }) => {
                           <button
                             type="button"
                             onClick={() => handleAdvance(o.id)}
-                            className="inline-flex items-center gap-1 rounded-full bg-[#14151A] hover:bg-[#2A2E3A] text-white px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer"
+                            className="inline-flex items-center gap-1 rounded-full bg-white hover:bg-[#FFF2EC] text-[#FF5A1F] border border-[#FF5A1F] px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer"
                           >
                             <FastForward className="h-3 w-3" />
                             Next Stage
@@ -221,7 +219,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ onTrackOrder }) => {
                             <div
                               className={`h-2 rounded-full transition-all duration-500 ${
                                 done
-                                  ? 'bg-emerald-600'
+                                  ? 'bg-[#FF5A1F]'
                                   : current
                                   ? 'bg-[#FF5A1F] animate-pulse'
                                   : 'bg-[#ECE4D8]'
@@ -232,7 +230,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ onTrackOrder }) => {
                                 current
                                   ? 'text-[#E04610]'
                                   : done
-                                  ? 'text-emerald-700'
+                                  ? 'text-[#14151A]'
                                   : 'text-[#8C8378]'
                               }`}
                             >
@@ -270,7 +268,7 @@ export const OrdersView: React.FC<OrdersViewProps> = ({ onTrackOrder }) => {
                         <div key={i} className="flex items-start gap-1.5 text-[11px] text-[#4B5563]">
                           <CheckCircle2
                             className={`h-3.5 w-3.5 shrink-0 mt-0.5 ${
-                              ev.status === 'CANCELLED' ? 'text-rose-500' : 'text-emerald-600'
+                              ev.status === 'CANCELLED' ? 'text-rose-500' : 'text-[#FF5A1F]'
                             }`}
                           />
                           <span>

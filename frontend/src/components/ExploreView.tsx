@@ -179,14 +179,14 @@ export const ExploreView: React.FC<Props> = ({ user, onAddToCart, initialCuisine
                 <span
                   className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
                     selectedMenu.restaurant.is_open
-                      ? 'bg-emerald-50 text-emerald-700'
+                      ? 'bg-[#FFF2EC] text-[#E04610] border border-[#FFD5C2]'
                       : 'bg-rose-50 text-rose-700'
                   }`}
                 >
                   {selectedMenu.restaurant.is_open ? 'OPEN' : 'CLOSED'}
                 </span>
                 {selectedMenu.restaurant.has_prompt_injection_flag && (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">
                     <ShieldAlert className="h-3 w-3" />
                     Untrusted Text Detected (Isolated)
                   </span>
@@ -205,13 +205,13 @@ export const ExploreView: React.FC<Props> = ({ user, onAddToCart, initialCuisine
             </div>
             <div className="text-right space-y-1">
               <div className="inline-flex items-center gap-1 text-sm font-bold text-[#14151A]">
-                <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
+                <Star className="h-4 w-4 fill-[#FF5A1F] text-[#FF5A1F]" />
                 {selectedMenu.restaurant.rating}
               </div>
               <div className="text-xs text-[#646978]">
                 ETA ~{selectedMenu.restaurant.estimated_eta_minutes} min ({selectedMenu.restaurant.distance_km} km)
               </div>
-              <div className="text-[11px] text-emerald-700 font-medium">
+              <div className="text-[11px] text-[#E04610] font-semibold">
                 {selectedMenu.eligible_count} of {selectedMenu.dish_count} dishes safe for you
               </div>
             </div>
@@ -365,13 +365,13 @@ export const ExploreView: React.FC<Props> = ({ user, onAddToCart, initialCuisine
             <button
               type="button"
               onClick={fetchRestaurants}
-              className="px-4 py-2 rounded-xl bg-[#14151A] text-white text-xs font-semibold hover:bg-[#2A2E3A] cursor-pointer"
+              className="px-4 py-2 rounded-full bg-[#FF5A1F] text-white text-xs font-bold hover:bg-[#E04610] cursor-pointer"
             >
               Filter
             </button>
           </div>
 
-          {/* Swiggy-style One-Tap Quick Filter Pills */}
+          {/* One-Tap Quick Filter Pills */}
           <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Quick restaurant filters">
             <button
               type="button"
@@ -379,11 +379,11 @@ export const ExploreView: React.FC<Props> = ({ user, onAddToCart, initialCuisine
               onClick={() => setQuickFast((v) => !v)}
               className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold border transition cursor-pointer ${
                 quickFast
-                  ? 'bg-[#14151A] text-white border-[#14151A] shadow-xs'
-                  : 'bg-white text-[#374151] border-[#DCE0E8] hover:border-[#FF5A1F] hover:text-[#14151A]'
+                  ? 'bg-[#FF5A1F] text-white border-[#FF5A1F] shadow-xs'
+                  : 'bg-white text-[#14151A] border-[#ECE4D8] hover:border-[#FF5A1F]'
               }`}
             >
-              <Clock className={`h-3.5 w-3.5 ${quickFast ? 'text-[#FF8A5C]' : 'text-[#FF5A1F]'}`} />
+              <Clock className={`h-3.5 w-3.5 ${quickFast ? 'text-white' : 'text-[#FF5A1F]'}`} />
               Under 30 mins
             </button>
             <button
@@ -392,11 +392,11 @@ export const ExploreView: React.FC<Props> = ({ user, onAddToCart, initialCuisine
               onClick={() => setQuickTopRated((v) => !v)}
               className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold border transition cursor-pointer ${
                 quickTopRated
-                  ? 'bg-[#14151A] text-white border-[#14151A] shadow-xs'
-                  : 'bg-white text-[#374151] border-[#DCE0E8] hover:border-[#FF5A1F] hover:text-[#14151A]'
+                  ? 'bg-[#FF5A1F] text-white border-[#FF5A1F] shadow-xs'
+                  : 'bg-white text-[#14151A] border-[#ECE4D8] hover:border-[#FF5A1F]'
               }`}
             >
-              <Star className={`h-3.5 w-3.5 ${quickTopRated ? 'fill-amber-400 text-amber-400' : 'text-amber-500'}`} />
+              <Star className={`h-3.5 w-3.5 ${quickTopRated ? 'fill-white text-white' : 'text-[#FF5A1F]'}`} />
               4.5+ Rated
             </button>
             <button
@@ -405,11 +405,11 @@ export const ExploreView: React.FC<Props> = ({ user, onAddToCart, initialCuisine
               onClick={() => setQuickUnder300((v) => !v)}
               className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold border transition cursor-pointer ${
                 quickUnder300
-                  ? 'bg-[#14151A] text-white border-[#14151A] shadow-xs'
-                  : 'bg-white text-[#374151] border-[#DCE0E8] hover:border-[#FF5A1F] hover:text-[#14151A]'
+                  ? 'bg-[#FF5A1F] text-white border-[#FF5A1F] shadow-xs'
+                  : 'bg-white text-[#14151A] border-[#ECE4D8] hover:border-[#FF5A1F]'
               }`}
             >
-              <IndianRupee className={`h-3.5 w-3.5 ${quickUnder300 ? 'text-[#FF8A5C]' : 'text-[#FF5A1F]'}`} />
+              <IndianRupee className={`h-3.5 w-3.5 ${quickUnder300 ? 'text-white' : 'text-[#FF5A1F]'}`} />
               Under ₹300
             </button>
             <button
@@ -418,11 +418,11 @@ export const ExploreView: React.FC<Props> = ({ user, onAddToCart, initialCuisine
               onClick={() => setQuickJain((v) => !v)}
               className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold border transition cursor-pointer ${
                 quickJain
-                  ? 'bg-[#0F8A43] text-white border-[#0F8A43] shadow-xs'
-                  : 'bg-white text-[#374151] border-[#DCE0E8] hover:border-emerald-600 hover:text-emerald-800'
+                  ? 'bg-[#FF5A1F] text-white border-[#FF5A1F] shadow-xs'
+                  : 'bg-white text-[#14151A] border-[#ECE4D8] hover:border-[#FF5A1F]'
               }`}
             >
-              <Leaf className={`h-3.5 w-3.5 ${quickJain ? 'text-white' : 'text-[#0F8A43]'}`} />
+              <Leaf className={`h-3.5 w-3.5 ${quickJain ? 'text-white' : 'text-[#FF5A1F]'}`} />
               Jain Friendly
             </button>
             {(quickFast || quickTopRated || quickUnder300 || quickJain) && (
@@ -471,24 +471,24 @@ export const ExploreView: React.FC<Props> = ({ user, onAddToCart, initialCuisine
                       <span
                         className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider shadow-xs ${
                           r.is_open
-                            ? 'bg-emerald-500/95 text-white'
+                            ? 'bg-white/95 text-[#14151A] border border-[#ECE4D8]'
                             : 'bg-rose-600/95 text-white'
                         }`}
                       >
-                        <span className="h-1.5 w-1.5 rounded-full bg-white" />
+                        <span className={`h-1.5 w-1.5 rounded-full ${r.is_open ? 'bg-[#FF5A1F]' : 'bg-white'}`} />
                         {r.is_open ? 'OPEN' : 'CLOSED'}
                       </span>
                       {r.has_prompt_injection_flag && (
                         <span
                           title="Contains untrusted text (safely isolated)"
-                          className="h-6 w-6 rounded-full bg-amber-100/95 flex items-center justify-center shadow-xs"
+                          className="h-6 w-6 rounded-full bg-rose-50 border border-rose-200 flex items-center justify-center shadow-xs"
                         >
-                          <ShieldAlert className="h-3.5 w-3.5 text-amber-700" />
+                          <ShieldAlert className="h-3.5 w-3.5 text-rose-700" />
                         </span>
                       )}
                     </div>
                     <div className="absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1 rounded-lg bg-[#0F8A43] text-white px-2 py-0.5 text-[11px] font-bold shadow-sm">
+                      <span className="inline-flex items-center gap-1 rounded-lg bg-[#FF5A1F] text-white px-2 py-0.5 text-[11px] font-bold shadow-sm">
                         <Star className="h-3 w-3 fill-white text-white" />
                         {r.rating}
                       </span>

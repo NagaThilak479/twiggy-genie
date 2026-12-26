@@ -594,7 +594,7 @@ export const OrderTrackingView: React.FC<Props> = ({ orderId, onBack }) => {
         <button
           type="button"
           onClick={onBack}
-          className="mt-5 inline-flex items-center gap-2 rounded-full bg-[#14151A] text-white px-5 py-2.5 text-xs font-bold cursor-pointer"
+          className="mt-5 inline-flex items-center gap-2 rounded-full bg-white hover:bg-[#FFF2EC] text-[#FF5A1F] border border-[#FF5A1F] px-5 py-2.5 text-xs font-bold cursor-pointer"
         >
           <ArrowLeft className="h-4 w-4" />
           Back to My Orders
@@ -662,13 +662,13 @@ export const OrderTrackingView: React.FC<Props> = ({ orderId, onBack }) => {
 
           <div className="flex items-center gap-2 shrink-0">
             {isLiveGps ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-[11px] font-bold text-emerald-800">
-                <Radio className="h-3 w-3 text-emerald-600 animate-pulse" />
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFF2EC] border border-[#FFD5C2] px-2.5 py-1 text-[11px] font-bold text-[#E04610]">
+                <Radio className="h-3 w-3 text-[#FF5A1F] animate-pulse" />
                 Live GPS
               </span>
             ) : isDemo ? (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-200 px-2.5 py-1 text-[11px] font-semibold text-amber-800">
-                <FlaskConical className="h-3 w-3 text-amber-600" />
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white border border-[#ECE4D8] px-2.5 py-1 text-[11px] font-semibold text-[#646978]">
+                <FlaskConical className="h-3 w-3 text-[#FF5A1F]" />
                 Demo simulation
               </span>
             ) : null}
@@ -680,7 +680,7 @@ export const OrderTrackingView: React.FC<Props> = ({ orderId, onBack }) => {
               title="Refresh tracking"
               className="h-8 w-8 rounded-full bg-white border border-[#ECE4D8] hover:border-[#FF5A1F] flex items-center justify-center text-[#14151A] transition cursor-pointer"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${sseState === 'connected' ? 'text-emerald-600' : 'text-[#646978]'}`} />
+              <RefreshCw className={`h-3.5 w-3.5 ${sseState === 'connected' ? 'text-[#FF5A1F]' : 'text-[#646978]'}`} />
             </button>
           </div>
         </div>
@@ -693,12 +693,12 @@ export const OrderTrackingView: React.FC<Props> = ({ orderId, onBack }) => {
 
         {/* Main Card: Status + ETA + Map */}
         <div className="rounded-3xl overflow-hidden bg-white border border-[#ECE4D8] shadow-sm">
-          {/* Status & ETA Strip */}
-          <div className="px-5 py-4 bg-[#14151A] text-white flex flex-wrap items-center justify-between gap-3">
+          {/* Status & ETA Strip — Light Card */}
+          <div className="px-5 py-4 bg-white text-[#14151A] border-b border-[#ECE4D8] flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <div
                 className={`h-11 w-11 rounded-2xl flex items-center justify-center shrink-0 ${
-                  isDelivered ? 'bg-emerald-500' : isCancelled ? 'bg-rose-500' : 'bg-[#FF5A1F]'
+                  isCancelled ? 'bg-rose-600 text-white' : 'bg-[#FF5A1F] text-white shadow-sm shadow-[#FF5A1F]/25'
                 }`}
               >
                 {isDelivered ? (
@@ -712,10 +712,10 @@ export const OrderTrackingView: React.FC<Props> = ({ orderId, onBack }) => {
                 )}
               </div>
               <div>
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-white/60">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-[#FF5A1F]">
                   {snapshot.tracking_stage_label}
                 </div>
-                <div className="font-display text-lg sm:text-xl font-extrabold leading-tight">
+                <div className="font-display text-lg sm:text-xl font-extrabold leading-tight text-[#14151A]">
                   {statusHeadline}
                 </div>
               </div>
@@ -723,10 +723,10 @@ export const OrderTrackingView: React.FC<Props> = ({ orderId, onBack }) => {
 
             {!isCancelled && (
               <div className="text-right text-xs">
-                <div className="text-white/55 text-[10px] uppercase tracking-wide">
+                <div className="text-[#646978] text-[10px] font-semibold uppercase tracking-wide">
                   {isDelivered ? 'Distance' : 'Remaining'}
                 </div>
-                <div className="font-bold text-sm tabular-nums">
+                <div className="font-bold text-sm tabular-nums text-[#14151A]">
                   {isDelivered ? `${snapshot.total_distance_km.toFixed(1)} km` : `${snapshot.remaining_distance_km.toFixed(1)} km`}
                 </div>
               </div>
@@ -754,7 +754,7 @@ export const OrderTrackingView: React.FC<Props> = ({ orderId, onBack }) => {
                 <Bike className="h-3.5 w-3.5 text-[#FF5A1F]" /> Courier
               </span>
               <span className="inline-flex items-center gap-1">
-                <Home className="h-3.5 w-3.5 text-emerald-600" /> Home
+                <Home className="h-3.5 w-3.5 text-[#FF5A1F]" /> Home
               </span>
             </div>
           </div>
@@ -771,7 +771,7 @@ export const OrderTrackingView: React.FC<Props> = ({ orderId, onBack }) => {
                     type="button"
                     disabled={actionBusy}
                     onClick={() => handleDemoAction('stop')}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-[#14151A] hover:bg-[#272933] text-white px-3.5 py-1.5 text-xs font-bold transition cursor-pointer disabled:opacity-60"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-white hover:bg-[#FFF2EC] text-[#FF5A1F] border border-[#FF5A1F] px-3.5 py-1.5 text-xs font-bold transition cursor-pointer disabled:opacity-60"
                   >
                     <Pause className="h-3.5 w-3.5" />
                     Pause
@@ -812,12 +812,12 @@ export const OrderTrackingView: React.FC<Props> = ({ orderId, onBack }) => {
                   <div key={stage.key} className="space-y-1.5 text-center">
                     <div className="flex items-center justify-center">
                       <span
-                        className={`h-6 w-6 rounded-full flex items-center justify-center text-white text-[10px] font-bold transition ${
+                        className={`h-6 w-6 rounded-full flex items-center justify-center text-[10px] font-bold transition ${
                           done || (current && isDelivered)
-                            ? 'bg-emerald-500'
+                            ? 'bg-[#FF5A1F] text-white'
                             : current
-                              ? 'bg-[#FF5A1F] ring-4 ring-[#FF5A1F]/15'
-                              : 'bg-[#ECE4D8]'
+                              ? 'bg-[#FF5A1F] text-white ring-4 ring-[#FF5A1F]/15'
+                              : 'bg-[#ECE4D8] text-[#646978]'
                         }`}
                       >
                         {done || (current && isDelivered) ? <CheckCircle2 className="h-3.5 w-3.5" /> : i + 1}
@@ -825,19 +825,15 @@ export const OrderTrackingView: React.FC<Props> = ({ orderId, onBack }) => {
                     </div>
                     <div
                       className={`h-1 rounded-full ${
-                        done || (current && isDelivered)
-                          ? 'bg-emerald-500'
-                          : current
-                            ? 'bg-[#FF5A1F]'
-                            : 'bg-[#ECE4D8]'
+                        done || (current && isDelivered) || current
+                          ? 'bg-[#FF5A1F]'
+                          : 'bg-[#ECE4D8]'
                       }`}
                     />
                     <div
                       className={`text-[10px] sm:text-xs font-semibold truncate ${
                         current
-                          ? isDelivered
-                            ? 'text-emerald-700'
-                            : 'text-[#E04610]'
+                          ? 'text-[#E04610]'
                           : done
                             ? 'text-[#14151A]'
                             : 'text-[#8B91A1]'

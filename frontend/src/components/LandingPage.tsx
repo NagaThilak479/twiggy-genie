@@ -306,9 +306,9 @@ export const LandingPage: React.FC<Props> = ({
                 <Sparkles className="h-3.5 w-3.5 text-[#FF5A1F]" />
                 AI Food Ordering
               </span>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-[11px] font-semibold text-emerald-800 shadow-xs">
-                <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-                100% Allergen Safe
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/95 border border-[#ECE4D8] px-3 py-1 text-[11px] font-semibold text-[#14151A] shadow-xs">
+                <ShieldCheck className="h-3.5 w-3.5 text-[#FF5A1F]" />
+                Allergen Safe
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-white/95 border border-[#ECE4D8] px-3 py-1 text-[11px] font-semibold text-[#14151A] shadow-xs">
                 <Clock className="h-3.5 w-3.5 text-[#FF5A1F]" />
@@ -333,9 +333,9 @@ export const LandingPage: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => onExploreRestaurants()}
-                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full bg-[#14151A] hover:bg-[#272933] text-white px-7 py-3.5 text-sm font-bold tracking-tight shadow-md transition cursor-pointer"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-full bg-white hover:bg-[#FFF2EC] text-[#FF5A1F] border border-[#FF5A1F] px-7 py-3.5 text-sm font-bold tracking-tight shadow-xs transition cursor-pointer"
               >
-                <Store className="h-4 w-4 text-[#FF8A5C]" />
+                <Store className="h-4 w-4 text-[#FF5A1F]" />
                 Explore Restaurants
               </button>
             </>
@@ -428,18 +428,14 @@ export const LandingPage: React.FC<Props> = ({
           </div>
         </section>
 
-        {/* 3. How It Works — Clean Dark Ink & Orange */}
-        <section id="how-it-works" className="bg-[#14151A] text-white border-y border-white/10 py-16 sm:py-20 relative overflow-hidden">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 h-64 w-[36rem] rounded-full bg-[#FF5A1F]/15 blur-3xl"
-          />
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 relative z-10">
+        {/* 3. How It Works — Light Cream & White */}
+        <section id="how-it-works" className="bg-[#FFFBF5] text-[#14151A] border-b border-[#ECE4D8] py-16 sm:py-20">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6">
             <div className="text-center max-w-2xl mx-auto">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 border border-white/15 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.18em] text-[#FF8A5C]">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFF2EC] border border-[#FFD5C2] px-3 py-1 text-[11px] font-bold uppercase tracking-[0.18em] text-[#E04610]">
                 How It Works
               </span>
-              <h2 className="font-display text-2xl sm:text-4xl font-extrabold tracking-tight text-white mt-3">
+              <h2 className="font-display text-2xl sm:text-4xl font-extrabold tracking-tight text-[#14151A] mt-3">
                 From craving to doorstep in three effortless steps
               </h2>
             </div>
@@ -448,19 +444,19 @@ export const LandingPage: React.FC<Props> = ({
               {HOW_IT_WORKS.map(({ step, icon: Icon, title, body }) => (
                 <div
                   key={step}
-                  className="animate-card-enter rounded-3xl bg-white/[0.04] border border-white/10 hover:border-[#FF5A1F]/50 p-7 flex flex-col gap-5 transition-colors shadow-lg shadow-black/20"
+                  className="animate-card-enter rounded-3xl bg-white border border-[#ECE4D8] hover:border-[#FF5A1F]/50 p-7 flex flex-col gap-5 transition-colors shadow-xs"
                 >
                   <div className="flex items-center justify-between">
-                    <div className="h-12 w-12 rounded-2xl bg-[#FF5A1F] text-white flex items-center justify-center shadow-md shadow-[#FF5A1F]/30">
+                    <div className="h-12 w-12 rounded-2xl bg-[#FF5A1F] text-white flex items-center justify-center shadow-sm shadow-[#FF5A1F]/25">
                       <Icon className="h-5 w-5" />
                     </div>
-                    <span className="font-display text-4xl font-extrabold tracking-tight text-white/15">
+                    <span className="font-display text-4xl font-extrabold tracking-tight text-[#ECE4D8]">
                       {step}
                     </span>
                   </div>
                   <div>
-                    <h3 className="font-display font-bold text-lg text-white leading-snug">{title}</h3>
-                    <p className="text-sm text-white/75 mt-2 leading-relaxed">{body}</p>
+                    <h3 className="font-display font-bold text-lg text-[#14151A] leading-snug">{title}</h3>
+                    <p className="text-sm text-[#646978] mt-2 leading-relaxed">{body}</p>
                   </div>
                 </div>
               ))}
@@ -557,13 +553,13 @@ export const LandingPage: React.FC<Props> = ({
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-black/20" />
                     <div className="absolute top-3 left-3">
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/95 text-white px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider shadow-xs">
-                        <span className="h-1.5 w-1.5 rounded-full bg-white" />
+                      <span className="inline-flex items-center gap-1 rounded-full bg-white/95 text-[#14151A] border border-[#ECE4D8] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider shadow-xs">
+                        <span className="h-1.5 w-1.5 rounded-full bg-[#FF5A1F]" />
                         Open
                       </span>
                     </div>
                     <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1 rounded-lg bg-[#0F8A43] text-white px-2 py-0.5 text-[11px] font-bold shadow-sm">
+                      <span className="inline-flex items-center gap-1 rounded-lg bg-[#FF5A1F] text-white px-2 py-0.5 text-[11px] font-bold shadow-sm">
                         <Star className="h-3 w-3 fill-white text-white" />
                         {r.rating}
                       </span>
@@ -596,23 +592,19 @@ export const LandingPage: React.FC<Props> = ({
           </div>
         </section>
 
-        {/* 7. Dietary Safety & AI Ordering Features — Dark Ink & Orange */}
-        <section id="safety" className="py-16 sm:py-20 bg-[#14151A] text-white relative overflow-hidden">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -top-28 -right-28 h-80 w-80 rounded-full bg-[#FF5A1F]/20 blur-3xl"
-          />
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 relative z-10">
+        {/* 7. Dietary Safety & AI Ordering Features — Light Cream & White */}
+        <section id="safety" className="py-16 sm:py-20 bg-[#FFFBF5] text-[#14151A] border-t border-[#ECE4D8]">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6">
             <div className="max-w-2xl">
-              <span className="text-[11px] font-bold uppercase tracking-widest text-[#FF8A5C]">
-                Dietary Safety & AI Guardrails
+              <span className="inline-flex items-center rounded-full bg-[#FFF2EC] border border-[#FFD5C2] px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-[#E04610]">
+                Dietary Safety &amp; AI Guardrails
               </span>
-              <h2 className="font-display text-2xl sm:text-3xl font-bold mt-2 leading-snug text-white">
+              <h2 className="font-display text-2xl sm:text-3xl font-extrabold mt-3 leading-snug text-[#14151A]">
                 Built for conversational convenience. Secured in backend code.
               </h2>
-              <p className="text-sm text-white/70 mt-3 leading-relaxed">
+              <p className="text-sm text-[#646978] mt-3 leading-relaxed">
                 Genie and external MCP assistants share the exact same commerce backend and safety checks,
-                so no prompt injection or ambiguous message can violate your diet, allergens, or budget.
+                so diet and allergen rules are checked in backend code, not just the AI prompt.
               </p>
             </div>
 
@@ -620,14 +612,14 @@ export const LandingPage: React.FC<Props> = ({
               {SAFETY_FEATURES.map(({ icon: Icon, title, desc }) => (
                 <div
                   key={title}
-                  className="rounded-2xl bg-white/[0.04] border border-white/10 p-5 flex items-start gap-4"
+                  className="rounded-2xl bg-white border border-[#ECE4D8] p-5 flex items-start gap-4 shadow-2xs"
                 >
-                  <div className="h-10 w-10 rounded-xl bg-[#FF5A1F]/15 border border-[#FF5A1F]/30 flex items-center justify-center shrink-0">
-                    <Icon className="h-5 w-5 text-[#FF8A5C]" />
+                  <div className="h-10 w-10 rounded-xl bg-[#FFF2EC] border border-[#FFD5C2] flex items-center justify-center shrink-0">
+                    <Icon className="h-5 w-5 text-[#FF5A1F]" />
                   </div>
                   <div>
-                    <h3 className="font-display font-bold text-sm text-white">{title}</h3>
-                    <p className="text-xs text-white/65 mt-1 leading-relaxed">{desc}</p>
+                    <h3 className="font-display font-bold text-sm text-[#14151A]">{title}</h3>
+                    <p className="text-xs text-[#646978] mt-1 leading-relaxed">{desc}</p>
                   </div>
                 </div>
               ))}
@@ -637,7 +629,7 @@ export const LandingPage: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={onStartOrdering}
-                className="inline-flex items-center gap-2 rounded-full bg-[#FF5A1F] hover:bg-[#E04610] text-white px-6 py-3 text-sm font-bold shadow-lg shadow-[#FF5A1F]/25 transition cursor-pointer"
+                className="inline-flex items-center gap-2 rounded-full bg-[#FF5A1F] hover:bg-[#E04610] text-white px-6 py-3 text-sm font-bold shadow-md shadow-[#FF5A1F]/25 transition cursor-pointer"
               >
                 Start Ordering with Genie
                 <ArrowRight className="h-4 w-4" />
@@ -645,7 +637,7 @@ export const LandingPage: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => onExploreRestaurants()}
-                className="inline-flex items-center gap-2 rounded-full bg-white/10 hover:bg-white/15 text-white border border-white/20 px-6 py-3 text-sm font-bold transition cursor-pointer"
+                className="inline-flex items-center gap-2 rounded-full bg-white hover:bg-[#FFF2EC] text-[#FF5A1F] border border-[#FF5A1F] px-6 py-3 text-sm font-bold transition cursor-pointer"
               >
                 Explore Restaurants
               </button>
@@ -654,31 +646,31 @@ export const LandingPage: React.FC<Props> = ({
         </section>
       </main>
 
-      {/* 8. Footer */}
-      <footer className="bg-[#0F1014] text-white/65 border-t border-white/10 py-10">
+      {/* 8. Footer — Light */}
+      <footer className="bg-white text-[#646978] border-t border-[#ECE4D8] py-10">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-6 text-xs">
           <div className="flex items-center gap-2.5">
             <div className="h-8 w-8 rounded-lg bg-[#FF5A1F] flex items-center justify-center">
               <Sparkles className="h-4 w-4 text-white" />
             </div>
             <div>
-              <div className="font-display font-bold text-white text-sm">Twiggy Genie</div>
-              <div className="text-[11px] text-white/50">AI-Native Food Ordering · FastAPI + MCP + React</div>
+              <div className="font-display font-bold text-[#14151A] text-sm">Twiggy Genie</div>
+              <div className="text-[11px] text-[#646978]">AI-Native Food Ordering · FastAPI + MCP + React</div>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-5">
+          <div className="flex flex-wrap items-center justify-center gap-5 font-semibold text-[#14151A]">
             <button
               type="button"
               onClick={onStartOrdering}
-              className="hover:text-white transition cursor-pointer"
+              className="hover:text-[#FF5A1F] transition cursor-pointer"
             >
               Genie Chat
             </button>
             <button
               type="button"
               onClick={() => onExploreRestaurants()}
-              className="hover:text-white transition cursor-pointer"
+              className="hover:text-[#FF5A1F] transition cursor-pointer"
             >
               Explore
             </button>
@@ -686,14 +678,14 @@ export const LandingPage: React.FC<Props> = ({
               <button
                 type="button"
                 onClick={() => onOpenTab('orders')}
-                className="hover:text-white transition cursor-pointer"
+                className="hover:text-[#FF5A1F] transition cursor-pointer"
               >
                 My Orders
               </button>
             )}
           </div>
 
-          <div className="text-[11px] text-white/40">
+          <div className="text-[11px] text-[#646978]">
             © {new Date().getFullYear()} Twiggy Genie · 120 restaurants · 3,000 dishes
           </div>
         </div>

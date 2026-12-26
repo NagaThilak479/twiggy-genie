@@ -40,8 +40,8 @@ def _resolve_provider_and_model() -> tuple[str, str]:
     return prov, (settings.llm_model or "").strip()
 
 # Bounded retry configuration for transient Gemini errors (HTTP 429, 500 & 503 only)
-GEMINI_MAX_RETRIES = 1
-GEMINI_BASE_BACKOFF_SECONDS = 1.0
+GEMINI_MAX_RETRIES = 2
+GEMINI_BASE_BACKOFF_SECONDS = 1.2
 GEMINI_MAX_BACKOFF_SECONDS = 20.0
 GEMINI_CONNECT_TIMEOUT_SECONDS = 10.0
 GEMINI_READ_TIMEOUT_SECONDS = 18.0
@@ -71,43 +71,47 @@ def _compact_tool_result_for_llm(tool_name: str, result: Dict[str, Any]) -> Dict
         }
     if tool_name == "search_restaurants":
         rests = result.get("restaurants") or []
+        compact_rests = []
+        for r in rests[:8]:
+            entry: Dict[str, Any] = {
+                "id": r.get("id"),
+                "name": r.get("name"),
+                "cuisine": r.get("cuisine"),
+                "rating": r.get("rating"),
+                "eta": r.get("estimated_eta_minutes"),
+                "min_p": r.get("min_dish_price"),
+            }
+            if r.get("has_prompt_injection_flag"):
+                entry["flagged"] = True
+            compact_rests.append(entry)
         return {
             "ok": True,
             "count": result.get("count", len(rests)),
-            "restaurants": [
-                {
-                    "id": r.get("id"),
-                    "name": r.get("name"),
-                    "cuisine": r.get("cuisine"),
-                    "rating": r.get("rating"),
-                    "eta_min": r.get("estimated_eta_minutes"),
-                    "min_price": r.get("min_dish_price"),
-                    "matches": r.get("matching_dish_count"),
-                    "flagged": bool(r.get("has_prompt_injection_flag")),
-                }
-                for r in rests[:8]
-            ],
+            "restaurants": compact_rests,
         }
     if tool_name == "get_menu":
         rest = result.get("restaurant") or {}
         dishes = [d for d in (result.get("dishes") or []) if d.get("eligible_for_user", True)]
+        compact_dishes = []
+        for d in dishes[:12]:
+            de: Dict[str, Any] = {
+                "id": d.get("id"),
+                "name": d.get("name"),
+                "p": d.get("price"),
+                "sp": d.get("spice_level"),
+                "v": d.get("veg_type"),
+                "eta": d.get("estimated_eta_minutes"),
+            }
+            if d.get("jain_friendly"):
+                de["jain"] = True
+            if d.get("allergens"):
+                de["alg"] = d["allergens"]
+            compact_dishes.append(de)
         out: Dict[str, Any] = {
             "ok": True,
-            "restaurant": {"id": rest.get("id"), "name": rest.get("name"), "rating": rest.get("rating"), "is_open": rest.get("is_open")},
-            "eligible_count": result.get("eligible_count", len(dishes)),
-            "dishes": [
-                {
-                    "id": d.get("id"),
-                    "name": d.get("name"),
-                    "price": d.get("price"),
-                    "spice": d.get("spice_level"),
-                    "veg": d.get("veg_type"),
-                    "jain": d.get("jain_friendly"),
-                    "eta_min": d.get("estimated_eta_minutes"),
-                    "allergens": d.get("allergens"),
-                }
-                for d in dishes[:12]
-            ],
+            "restaurant": {"id": rest.get("id"), "name": rest.get("name"), "rating": rest.get("rating"), "open": rest.get("is_open")},
+            "eligible": result.get("eligible_count", len(dishes)),
+            "dishes": compact_dishes,
         }
         if result.get("hint"):
             out["hint"] = result["hint"]

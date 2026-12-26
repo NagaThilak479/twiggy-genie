@@ -296,6 +296,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Twiggy Genie reproducible evaluation runner")
     parser.add_argument("--provider", choices=["local", "gemini", "openai", "anthropic"], default="local")
     parser.add_argument("--model", type=str, default="", help="Optional model override (e.g., gemini-flash-lite-latest)")
+    parser.add_argument("--delay-seconds", type=float, default=0.0, help="Optional pause between intents for rate-limit pacing")
     parser.add_argument("--intent-ids", type=str, default="", help="Comma-separated intent IDs for targeted run (e.g. 1,4,10,21)")
     parser.add_argument("--output-prefix", type=str, default="eval_report")
     parser.add_argument("--skip-adversarial", action="store_true")
@@ -327,7 +328,11 @@ def main() -> None:
 
         with TestClient(app) as client:
             req_model = args.model.strip() or None
-            intent_results = [evaluate_intent(client, item, args.provider, req_model=req_model) for item in intents]
+            intent_results = []
+            for idx, item in enumerate(intents):
+                if idx > 0 and args.delay_seconds > 0:
+                    time.sleep(args.delay_seconds)
+                intent_results.append(evaluate_intent(client, item, args.provider, req_model=req_model))
             adv_results = [] if args.skip_adversarial else run_adversarial_suite(client)
 
         from app.database import engine as _db_engine

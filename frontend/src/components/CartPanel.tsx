@@ -98,7 +98,7 @@ export const CartPanel: React.FC<Props> = ({
       <div className="px-5 py-2.5 bg-[#FFFBF5] border-b border-[#ECE4D8] flex flex-wrap items-center gap-1.5 text-[11px]">
         <span className="inline-flex items-center gap-1 font-semibold text-[#14151A]">
           <ShieldCheck className="h-3.5 w-3.5 text-[#FF5A1F]" />
-          Guardrails Active:
+          Preferences Active:
         </span>
         <span className="rounded-full bg-white border border-[#ECE4D8] px-2 py-0.5 font-medium capitalize text-[#14151A]">
           {user.diet}

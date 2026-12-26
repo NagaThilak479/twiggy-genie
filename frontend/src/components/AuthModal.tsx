@@ -181,7 +181,7 @@ export const AuthModal: React.FC<Props> = ({ onAuthenticated, onBack, notice }) 
             className="grid grid-cols-3 gap-1 p-1 rounded-full bg-[#FFFBF5] border border-[#ECE4D8] mb-5"
           >
             {[
-              { id: 'demo' as const, label: 'Instant Profile', short: 'Instant', icon: Zap },
+              { id: 'demo' as const, label: 'Quick Start', short: 'Quick', icon: Zap },
               { id: 'login' as const, label: 'Sign In', short: 'Sign In', icon: LogIn },
               { id: 'register' as const, label: 'Create Account', short: 'Register', icon: UserPlus },
             ].map(({ id, label, short, icon: Icon }) => (
@@ -209,13 +209,9 @@ export const AuthModal: React.FC<Props> = ({ onAuthenticated, onBack, notice }) 
 
           <form onSubmit={handleSubmit} className="space-y-4">
             {mode === 'demo' && (
-              <div className="rounded-2xl bg-[#FFF2EC] border border-[#FFD5C2] px-3.5 py-3 flex items-start gap-2.5">
-                <span className="inline-flex items-center rounded-full bg-[#FF5A1F] text-white px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide shrink-0 mt-0.5">
-                  Fastest
-                </span>
+              <div className="rounded-2xl bg-[#FFF2EC] border border-[#FFD5C2] px-3.5 py-3">
                 <p className="text-xs text-[#14151A]/85 leading-relaxed">
-                  <strong>One click, no password.</strong> Starts an isolated profile with your diet,
-                  allergies, and budget enforced on the backend.
+                  No password needed. Pick your preferences and start ordering.
                 </p>
               </div>
             )}
@@ -332,7 +328,7 @@ export const AuthModal: React.FC<Props> = ({ onAuthenticated, onBack, notice }) 
 
                 <div>
                   <span className="block text-xs font-semibold text-[#14151A] mb-1.5">
-                    Blocked Allergens <span className="font-normal text-[#646978]">(strictly enforced)</span>
+                    Allergies
                   </span>
                   <div className="flex flex-wrap gap-1.5">
                     {ALLERGEN_OPTIONS.map((a) => {
@@ -381,7 +377,7 @@ export const AuthModal: React.FC<Props> = ({ onAuthenticated, onBack, notice }) 
                 </>
               ) : mode === 'demo' ? (
                 <>
-                  Launch Instant Profile
+                  Start ordering
                   <ArrowRight className="h-4 w-4" />
                 </>
               ) : mode === 'login' ? (

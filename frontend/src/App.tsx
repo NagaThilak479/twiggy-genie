@@ -413,7 +413,7 @@ export default function App() {
     setAuthNotice(
       user
         ? null
-        : `Sign in or launch an Instant Profile — Genie will be ready with "${prompt}".`
+        : `Sign in or use Quick Start — Genie will be ready with "${prompt}".`
     );
     if (user) {
       navigateTo('app', 'genie');
@@ -431,7 +431,7 @@ export default function App() {
       navigateTo('app', 'explore');
     } else {
       setPendingTab('explore');
-      setAuthNotice('Sign in or launch an Instant Profile to explore live menus, ETAs, and safety-filtered dishes.');
+      setAuthNotice('Sign in or use Quick Start to explore live menus, delivery times, and dishes matched to you.');
       navigateTo('auth');
     }
   };

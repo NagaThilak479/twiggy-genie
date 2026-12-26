@@ -43,7 +43,7 @@ export const OrderSuccessModal: React.FC<Props> = ({ order, onTrackOrder, onClos
             Order confirmed!
           </h2>
           <p className="text-xs text-[#646978] mt-1">
-            Verified with your single-use confirmation token
+            Thank you for ordering with Twiggy Genie
           </p>
           <div className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#FFF2EC] border border-[#FFD5C2] px-3 py-1 font-mono text-xs font-semibold text-[#E04610]">
             {order.id}

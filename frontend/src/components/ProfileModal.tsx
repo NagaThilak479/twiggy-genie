@@ -137,7 +137,7 @@ export const ProfileModal: React.FC<Props> = ({ user, onClose, onUpdated }) => {
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-[#374151] mb-1.5">Allergens</label>
+            <label className="block text-xs font-medium text-[#374151] mb-1.5">Allergies</label>
             <div className="flex flex-wrap gap-1.5">
               {ALLERGENS.map((a) => {
                 const active = allergens.includes(a);

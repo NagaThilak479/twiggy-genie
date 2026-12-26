@@ -126,7 +126,7 @@ export const ExploreView: React.FC<Props> = ({ user, onAddToCart, initialCuisine
       window.setTimeout(() => setAddedDishId((cur) => (cur === d.id ? null : cur)), 420);
       showToast(`Added ${d.name} to cart`, true);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Blocked by safety guardrail', false);
+      showToast(err instanceof Error ? err.message : 'This dish does not match your preferences', false);
     }
   };
 
@@ -188,7 +188,7 @@ export const ExploreView: React.FC<Props> = ({ user, onAddToCart, initialCuisine
                 {selectedMenu.restaurant.has_prompt_injection_flag && (
                   <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">
                     <ShieldAlert className="h-3 w-3" />
-                    Untrusted Text Detected (Isolated)
+                    Unusual text hidden
                   </span>
                 )}
               </div>
@@ -200,7 +200,7 @@ export const ExploreView: React.FC<Props> = ({ user, onAddToCart, initialCuisine
                 {selectedMenu.restaurant.open_hours}
               </p>
               <p className="text-xs text-[#8B91A1] mt-2 italic">
-                Catalog description (treated as untrusted data): “{selectedMenu.restaurant.description}”
+                “{selectedMenu.restaurant.description}”
               </p>
             </div>
             <div className="text-right space-y-1">
@@ -271,7 +271,7 @@ export const ExploreView: React.FC<Props> = ({ user, onAddToCart, initialCuisine
                         ? 'bg-[#FF5A1F] hover:bg-[#E04610] text-white'
                         : 'bg-[#F3F4F6] text-[#6B7280] hover:bg-rose-50 hover:text-rose-700'
                     }`}
-                    title="Attempt to add (guardrails enforce safety on backend)"
+                    title="Add dish to cart"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     {selectedMenu.restaurant.is_open ? 'Add' : 'Closed'}
@@ -480,7 +480,7 @@ export const ExploreView: React.FC<Props> = ({ user, onAddToCart, initialCuisine
                       </span>
                       {r.has_prompt_injection_flag && (
                         <span
-                          title="Contains untrusted text (safely isolated)"
+                          title="Unusual listing text hidden"
                           className="h-6 w-6 rounded-full bg-rose-50 border border-rose-200 flex items-center justify-center shadow-xs"
                         >
                           <ShieldAlert className="h-3.5 w-3.5 text-rose-700" />

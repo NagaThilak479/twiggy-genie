@@ -11,7 +11,6 @@ import {
   Sparkles,
   Star,
   Store,
-  Terminal,
 } from 'lucide-react';
 import { FloatingFoodHero, type FloatingImage } from '@/components/ui/hero-section-7';
 import { BurgerStackIntro } from '@/components/BurgerStackIntro';
@@ -156,23 +155,18 @@ const HOW_IT_WORKS = [
 const SAFETY_FEATURES = [
   {
     icon: ShieldCheck,
-    title: 'Strict Diet & Allergen Guardrails',
-    desc: 'Hard backend enforcement for veg, Jain, eggetarian, and nonveg diets plus 7 allergen families — never trusted to the LLM prompt alone.',
-  },
-  {
-    icon: Lock,
-    title: 'Single-Use Order Confirmation',
-    desc: 'Cryptographic confirmation IDs bound to your user ID and cart snapshot expire automatically and reject replay or tampering.',
+    title: 'Your diet is respected',
+    desc: 'Every dish is matched to your vegetarian, Jain, eggetarian, or non-veg preference before you see it.',
   },
   {
     icon: ShieldAlert,
-    title: '₹2,000 High-Value & Injection Safety',
-    desc: 'Orders over ₹2,000 require extra explicit confirmation, and untrusted restaurant text is sanitized and isolated from tool instructions.',
+    title: 'Your allergies are checked',
+    desc: 'Tell us what to avoid once and we keep dishes with those ingredients out of your picks and cart.',
   },
   {
-    icon: Terminal,
-    title: 'Smart AI Ordering',
-    desc: 'Search menus, customize your cart, preview totals, and track deliveries in one natural conversation.',
+    icon: Lock,
+    title: 'Nothing is ordered until you confirm',
+    desc: 'You always review the dishes, price, and delivery time first — orders are placed only when you say yes.',
   },
 ];
 
@@ -592,23 +586,19 @@ export const LandingPage: React.FC<Props> = ({
           </div>
         </section>
 
-        {/* 7. Dietary Safety & AI Ordering Features — Light Cream & White */}
+        {/* 7. Order with Peace of Mind — Three Simple Promises */}
         <section id="safety" className="py-16 sm:py-20 bg-[#FFFBF5] text-[#14151A] border-t border-[#ECE4D8]">
           <div className="max-w-6xl mx-auto px-4 sm:px-6">
             <div className="heading-glow max-w-2xl">
               <span className="inline-flex items-center rounded-full bg-[#FFF2EC] border border-[#FFD5C2] px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-[#E04610]">
-                Dietary Safety &amp; AI Guardrails
+                Order With Peace of Mind
               </span>
               <h2 className="font-display text-2xl sm:text-3xl font-extrabold mt-3 leading-snug text-[#14151A]">
-                Built for conversational convenience. Secured in backend code.
+                Simple, safe ordering every time.
               </h2>
-              <p className="text-sm text-[#646978] mt-3 leading-relaxed">
-                Genie and external MCP assistants share the exact same commerce backend and safety checks,
-                so diet and allergen rules are checked in backend code, not just the AI prompt.
-              </p>
             </div>
 
-            <div className="mt-10 grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="mt-10 grid grid-cols-1 md:grid-cols-3 gap-4">
               {SAFETY_FEATURES.map(({ icon: Icon, title, desc }) => (
                 <div
                   key={title}
@@ -655,7 +645,7 @@ export const LandingPage: React.FC<Props> = ({
             </div>
             <div>
               <div className="font-display font-bold text-[#14151A] text-sm">Twiggy Genie</div>
-              <div className="text-[11px] text-[#646978]">AI-Native Food Ordering · FastAPI + MCP + React</div>
+              <div className="text-[11px] text-[#646978]">AI Food Ordering across 6 Indian cities</div>
             </div>
           </div>
 

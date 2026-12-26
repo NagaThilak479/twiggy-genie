@@ -19,7 +19,7 @@ export function formatActiveToolStatus(toolName: string): string {
     case 'view_cart':
       return 'Reviewing your cart...';
     case 'preview_order':
-      return 'Double-checking price & safety guardrails...';
+      return 'Double-checking prices & your preferences...';
     case 'place_order':
       return 'Confirming your order...';
     case 'track_order':
@@ -52,13 +52,13 @@ function getFriendlyStepLabel(t: ToolTraceItem): string {
     case 'search_restaurants':
       return city ? `Searched ${city} kitchens` : 'Searched nearby kitchens';
     case 'get_menu':
-      return 'Checked menu & filtered allergens';
+      return 'Checked menu & allergy preferences';
     case 'add_to_cart':
       return 'Updated your cart';
     case 'view_cart':
-      return 'Reviewed cart & safety checks';
+      return 'Reviewed cart & preferences';
     case 'preview_order':
-      return 'Verified totals & safety guardrails';
+      return 'Verified totals & your preferences';
     case 'place_order':
       return 'Placed & confirmed order';
     case 'track_order':
